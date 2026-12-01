@@ -154,6 +154,7 @@ window.__ModuleLoader__.load({
       const lastSelectionRef = React.useRef({ text: '', at: 0 })
       const lastOpenAtRef = React.useRef(0)
       const openRef = React.useRef(null)
+      const stopRef = React.useRef(null)
 
       // Браузер может сбросить выделение к моменту правого клика — запоминаем его заранее
       React.useEffect(() => {
@@ -426,6 +427,22 @@ window.__ModuleLoader__.load({
           finish()
         }
       }
+      stopRef.current = stop
+
+      // Enter во время записи — стоп без мыши. Повторный Enter отправит сообщение штатно.
+      React.useEffect(() => {
+        if (!recording) return undefined
+        const onKeyDown = event => {
+          if (event.key !== 'Enter') return
+          if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (stopRef.current) stopRef.current()
+          notify(actions, 'info', 'диктовка остановлена — проверьте текст и нажмите Enter для отправки')
+        }
+        window.addEventListener('keydown', onKeyDown, true)
+        return () => window.removeEventListener('keydown', onKeyDown, true)
+      }, [recording, actions])
 
       const onClick = () => {
         if (recording) stop()
