@@ -155,6 +155,7 @@ window.__ModuleLoader__.load({
       const lastOpenAtRef = React.useRef(0)
       const openRef = React.useRef(null)
       const stopRef = React.useRef(null)
+      const startRef = React.useRef(null)
       const dictationRef = React.useRef(false)   // в поле есть текст, вставленный диктовкой
       const dictOpenRef = React.useRef(false)
       const recordingRef = React.useRef(false)
@@ -433,6 +434,7 @@ window.__ModuleLoader__.load({
         }
       }
       stopRef.current = stop
+      startRef.current = start
       dictOpenRef.current = dictOpen
       recordingRef.current = recording
       draftRef.current = typeof draft === 'string' ? draft : ''
@@ -451,6 +453,44 @@ window.__ModuleLoader__.load({
         window.addEventListener('keydown', onKeyDown, true)
         return () => window.removeEventListener('keydown', onKeyDown, true)
       }, [recording, actions])
+
+      // Space — диктовка без мыши. Останавливает всегда; запускает без модификатора
+      // только на пустом поле и не из текстового input, чтобы пробел в тексте остался пробелом.
+      React.useEffect(() => {
+        const onKeyDown = event => {
+          const isSpace = event.code === 'Space' || event.key === ' ' || event.key === 'Spacebar'
+          if (!isSpace) return
+          if (dictOpenRef.current) return
+          const box = boxRef.current
+          if (box && box.contains(event.target)) return    // кнопка сама обработает нажатие
+          const target = event.target
+          if (target && target.closest && target.closest('button, a, [role="button"]')) return
+          const active = document.activeElement
+          const inTextInput = Boolean(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'))
+          if (recordingRef.current) {
+            if (event.shiftKey) return                      // Shift+Space не трогаем
+            event.preventDefault()
+            event.stopPropagation()
+            if (stopRef.current) stopRef.current()
+            notify(actions, 'info', 'диктовка остановлена — проверьте текст и нажмите Enter для отправки')
+            return
+          }
+          const drafting = String(draftRef.current || '')
+          if (event.ctrlKey || event.altKey) {
+            event.preventDefault()
+            event.stopPropagation()
+            if (startRef.current) startRef.current()
+            return
+          }
+          if (inTextInput) return                           // в чужих полях ввода пробел не отбираем
+          if (drafting.trim() !== '') return                // есть текст — это обычный пробел
+          event.preventDefault()
+          event.stopPropagation()
+          if (startRef.current) startRef.current()
+        }
+        window.addEventListener('keydown', onKeyDown, true)
+        return () => window.removeEventListener('keydown', onKeyDown, true)
+      }, [actions])
 
       // Escape — стереть надиктованное и начать заново, без выделения и Backspace
       React.useEffect(() => {
