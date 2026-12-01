@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "TalkerBox STT",
+    "description": "Кнопка микрофона в поле ввода: локальное распознавание речи GigaAM-v4 (ONNX), без облака.",
+    "detail": "docs/DETAIL.md"
+  }
+}

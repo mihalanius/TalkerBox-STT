@@ -1,0 +1,10 @@
+- insert:
+    - id: talker-voice
+      name: '@local/talker-voice'
+      config:
+        port: 8770
+        threads: 4
+        contextMs: 320
+        modelDir: ''
+        pythonPath: ''
+        mic: ''

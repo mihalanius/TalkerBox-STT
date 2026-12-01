@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "TalkerBox STT",
+    "description": "Microphone button in the composer: local speech recognition with GigaAM-v4 (ONNX), no cloud.",
+    "detail": "docs/DETAIL.md"
+  }
+}

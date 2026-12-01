@@ -1,0 +1,711 @@
+# -*- coding: utf-8 -*-
+"""Сервис распознавания GigaAM-v4 для плагина DSH.
+
+Запускается host-плагином отдельным процессом. Внутри — только numpy,
+onnxruntime и sentencepiece (torch не нужен), модель — локальная копия рядом.
+
+HTTP:
+    GET  /health      → состояние и загрузка модели
+    POST /transcribe  → тело запроса = WAV, ответ {"text": "..."}   (для инструмента агента)
+
+WebSocket /stream (JSON-строки в обе стороны):
+    клиент → сервис: {"cmd": "start"} | {"cmd": "stop"} | {"cmd": "cancel"} | {"cmd": "ping"}
+    сервис → клиент: {"type": "started"|"partial"|"final"|"level"|"error", ...}
+        partial/final несут "text" — ВЕСЬ текст диктовки нарастающим итогом
+        level несёт "value" 0..1 — уровень для индикатора кнопки
+"""
+import argparse
+import asyncio
+import gc
+import json
+import os
+import queue
+import re
+import sys
+import threading
+import time
+import wave
+
+import numpy as np
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_MODEL = os.path.join(BASE_DIR, "..", "models", "GigaAM-v4-onnx")
+SAMPLE_RATE = 16000
+BLOCK = 1600                 # 100 мс
+IDLE_UNLOAD_SEC = 600        # выгрузить модель после 10 минут без работы
+
+sys.path.insert(0, BASE_DIR)
+from g4_onnx_engine import GigaAMv4Onnx   # noqa: E402
+from vocab import Dictionary               # noqa: E402
+
+MIC_FILE = os.path.join(BASE_DIR, "mic.json")
+MIC_STATE = {"device": None}          # текущее выбранное устройство (индекс или имя)
+MIC_LOCK = threading.Lock()
+
+
+def resolve_by_name(name):
+    """Ищет рабочее устройство с таким именем — индекс мог измениться."""
+    try:
+        import sounddevice as sd
+        devices = list(sd.query_devices())
+        target = str(name or "").strip().lower()
+        if not target:
+            return None
+        for idx, dev in enumerate(devices):
+            if dev.get("max_input_channels", 0) <= 0:
+                continue
+            if str(dev.get("name", "")).strip().lower() != target:
+                continue
+            try:
+                sd.check_input_settings(device=idx, samplerate=SAMPLE_RATE, channels=1, dtype="int16")
+                return idx
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None
+
+
+def load_mic_choice():
+    try:
+        if os.path.exists(MIC_FILE):
+            with open(MIC_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            name = data.get("name")
+            if name:
+                resolved = resolve_by_name(name)
+                if resolved is not None:
+                    return resolved
+            value = data.get("device")
+            if value is not None and str(value).strip() != "":
+                return int(value) if str(value).isdigit() else str(value)
+    except Exception:
+        pass
+    return None
+
+
+def save_mic_choice(value, name=None):
+    try:
+        payload = {"device": value}
+        if name:
+            payload["name"] = name
+        with open(MIC_FILE, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+    except Exception as exc:
+        print("MIC_SAVE_ERROR %s" % exc, flush=True)
+
+
+ENDPOINT_MAP = {}   # отображаемый индекс -> индекс устройства, пригодного для записи на 16 кГц
+
+
+def _clean_name(name):
+    clean = str(name or "").strip()
+    for suffix in (" - Input", " (Input)", " input"):
+        if clean.lower().endswith(suffix.lower()):
+            clean = clean[: -len(suffix)].strip()
+    return clean
+
+
+def _recordable_index(name, all_devices, hostapis):
+    """Ищет устройство с тем же именем, которое реально открывается на 16 кГц."""
+    import sounddevice as sd
+
+    target = _clean_name(name).lower()
+    candidates = []
+    for idx, dev in enumerate(all_devices):
+        if dev.get("max_input_channels", 0) <= 0:
+            continue
+        if _clean_name(dev.get("name", "")).lower() != target:
+            continue
+        api = hostapis[dev.get("hostapi", 0)].get("name", "")
+        # MME/DirectSound умеют ресемплинг на 16 кГц, WASAPI — часто нет
+        prio = 0 if "mme" in api.lower() else (1 if "directsound" in api.lower() else 2)
+        candidates.append((prio, idx))
+
+    for _, idx in sorted(candidates):
+        try:
+            sd.check_input_settings(device=idx, samplerate=SAMPLE_RATE, channels=1, dtype="int16")
+            return idx
+        except Exception:
+            continue
+    return None
+
+
+def list_input_devices():
+    """Три «виндовых» микрофона: только WASAPI-эндпоинты, без дублей и виртуальных."""
+    import sounddevice as sd
+
+    hostapis = sd.query_hostapis()
+    wasapi = None
+    for i, api in enumerate(hostapis):
+        if "wasapi" in str(api.get("name", "")).lower():
+            wasapi = i
+            break
+
+    all_devices = list(sd.query_devices())
+    try:
+        default_in = sd.default.device[0]
+        default_name = _clean_name(all_devices[default_in].get("name", "")).lower()
+    except Exception:
+        default_in, default_name = None, ""
+
+    skip_words = ("переназначение", "sound mapper", "stereo mix", "стерео микшер",
+                  "what u hear", "loopback", "virtual", "виртуальн",
+                  "первичный драйвер", "primary sound")
+
+    result = []
+    seen = set()
+    ENDPOINT_MAP.clear()
+
+    for idx, dev in enumerate(all_devices):
+        if dev.get("max_input_channels", 0) <= 0:
+            continue
+        name = _clean_name(dev.get("name", ""))
+        if not name:
+            continue
+        low = name.lower()
+        if any(w in low for w in skip_words):
+            continue
+        if low in seen:
+            continue
+        rec = _recordable_index(name, all_devices, hostapis)
+        if rec is None:
+            continue
+        seen.add(low)
+        ENDPOINT_MAP[rec] = name
+        result.append({
+            "index": rec,
+            "name": name,
+            "channels": dev.get("max_input_channels"),
+            "default": (idx == default_in) or (default_name != "" and low in default_name),
+        })
+    return result
+
+
+def probe_device(device, seconds=0.6):
+    """Пишет короткий фрагмент и возвращает средний уровень (0 если тишина/ошибка)."""
+    import sounddevice as sd
+    try:
+        frames = int(SAMPLE_RATE * seconds)
+        rec = sd.rec(frames, samplerate=SAMPLE_RATE, channels=1, dtype="int16", device=device)
+        sd.wait()
+        return float(np.abs(rec).mean())
+    except Exception:
+        return -1.0
+
+
+def pick_best_device():
+    """Выбирает входной микрофон с сигналом; приоритет — USB."""
+    try:
+        devices = list_input_devices()
+    except Exception:
+        return None
+    best, best_level = None, -1.0
+    for dev in devices:
+        level = probe_device(dev["index"])
+        bonus = 1.5 if "usb" in dev["name"].lower() else 0.0
+        if level > 0 and level * (1.0 + bonus) > best_level:
+            best, best_level = dev["index"], level * (1.0 + bonus)
+    return best
+
+
+DEFAULT_DICTIONARY = os.path.join(BASE_DIR, "..", "vocabularies", "Словарь.txt")
+
+STATE_LOCK = threading.Lock()
+
+
+class EngineHolder:
+    """Ленивая загрузка модели и выгрузка по простою."""
+
+    def __init__(self, model_dir, context_ms=320, threads=4):
+        self.model_dir = model_dir
+        self.context_ms = context_ms
+        self.threads = threads
+        self.engine = None
+        self.loaded_at = 0.0
+        self.last_used = time.monotonic()
+
+    def get(self):
+        with STATE_LOCK:
+            if self.engine is None:
+                started = time.perf_counter()
+                self.engine = GigaAMv4Onnx(self.model_dir, self.context_ms, self.threads)
+                self.loaded_at = time.perf_counter() - started
+                print("ENGINE_LOADED %.2f s" % self.loaded_at, flush=True)
+            self.last_used = time.monotonic()
+            return self.engine
+
+    def touch(self):
+        self.last_used = time.monotonic()
+
+    def idle_loop(self, stop_event):
+        while not stop_event.wait(30):
+            with STATE_LOCK:
+                if self.engine is None:
+                    continue
+                if time.monotonic() - self.last_used < IDLE_UNLOAD_SEC:
+                    continue
+                print("ENGINE_UNLOAD idle", flush=True)
+                self.engine = None
+            gc.collect()
+
+    @property
+    def loaded(self):
+        return self.engine is not None
+
+
+class Recorder:
+    """Микрофон: 16 кГц моно int16 + нормализация тихого входа (как в Talker Box)."""
+
+    def __init__(self, device=None):
+        self.device = device
+        self.queue = queue.Queue()
+        self.stream = None
+        self._gain = 1.0
+        self._peak = 0.0
+        self.last_chunk_at = 0.0    # когда пришёл последний кусок звука
+        self.overflows = 0
+
+    def start(self):
+        import sounddevice as sd
+
+        self.queue = queue.Queue()
+        self._gain = 1.0
+        self._peak = 0.0
+        self.last_chunk_at = time.monotonic()
+        self.overflows = 0
+
+        def callback(indata, frames, t, status):
+            try:
+                if status:
+                    self.overflows += 1
+                self.last_chunk_at = time.monotonic()
+                self.queue.put(indata.copy())
+            except Exception:
+                pass
+
+        try:
+            self.stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16",
+                                         blocksize=BLOCK, device=self.device, callback=callback)
+            self.stream.start()
+        except Exception as exc:
+            # сохранённое устройство недоступно (отключили, сменился индекс) — берём рабочее
+            print("MIC_OPEN_ERROR %s -> авто-выбор" % exc, flush=True)
+            fallback = pick_best_device()
+            if fallback is None:
+                raise
+            self.device = fallback
+            MIC_STATE["device"] = fallback
+            self.stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16",
+                                         blocksize=BLOCK, device=fallback, callback=callback)
+            self.stream.start()
+
+    def stop(self):
+        if self.stream is not None:
+            try:
+                self.stream.stop()
+                self.stream.close()
+            except Exception:
+                pass
+            self.stream = None
+
+    def restart(self):
+        """Поток мог умереть (сон USB, смена устройства) — поднимаем заново."""
+        self.stop()
+        self.start()
+
+    def read(self, timeout=0.2):
+        try:
+            return self.queue.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+    def normalize(self, chunk):
+        """Тихий микрофон подтягиваем по пику (быстрый подъём, медленный спад, до 100x)."""
+        data = chunk.astype(np.float32)
+        peak = float(np.abs(data).max()) if data.size else 0.0
+        self._peak = max(peak, self._peak * 0.995)
+        if self._peak < 4.0:
+            target = 1.0
+        else:
+            target = min(100.0, 11000.0 / self._peak)
+        self._gain += (target - self._gain) * (0.35 if target > self._gain else 0.05)
+        out = np.clip(data * self._gain, -32768, 32767).astype(np.int16)
+        return out
+
+
+def read_wav_bytes(raw):
+    """WAV из байтов → int16 mono 16 кГц."""
+    import io
+
+    with wave.open(io.BytesIO(raw), "rb") as w:
+        channels, width, rate, frames = (w.getnchannels(), w.getsampwidth(),
+                                         w.getframerate(), w.getnframes())
+        data = w.readframes(frames)
+    if width == 2:
+        audio = np.frombuffer(data, dtype=np.int16)
+    elif width == 3:
+        b = np.frombuffer(data, dtype=np.uint8).reshape(-1, 3)
+        ints = (b[:, 0].astype(np.int32) | (b[:, 1].astype(np.int32) << 8)
+                | (b[:, 2].astype(np.int32) << 16))
+        ints = np.where(ints >= 1 << 23, ints - (1 << 24), ints)
+        audio = (ints >> 8).astype(np.int16)
+    else:
+        audio = (np.frombuffer(data, dtype=np.int32) >> 16).astype(np.int16)
+    if channels > 1:
+        audio = audio.reshape(-1, channels).mean(axis=1).astype(np.int16)
+    if rate != SAMPLE_RATE:
+        count = int(round(len(audio) * SAMPLE_RATE / rate))
+        audio = np.interp(np.linspace(0, len(audio) - 1, count),
+                          np.arange(len(audio)), audio).astype(np.int16)
+    return audio
+
+
+MIC_PAGE = """<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>TalkerBox STT — микрофон</title>
+<style>
+ body { font-family: 'Segoe UI', sans-serif; background:#f3f4f6; color:#1f2430; margin:0; padding:32px; }
+ .card { max-width:720px; margin:0 auto; background:#fff; border:1px solid #d9dde5; border-radius:14px; padding:24px; }
+ h1 { font-size:20px; margin:0 0 6px; }
+ p { color:#67708a; font-size:13px; margin:0 0 18px; }
+ label { display:flex; gap:10px; align-items:center; padding:10px 12px; border:1px solid #e3e6ee; border-radius:10px; margin-bottom:8px; cursor:pointer; }
+ label:hover { background:#f7f8fb; }
+ .name { font-weight:600; font-size:14px; }
+ .meta { color:#8890a6; font-size:12px; }
+ button { background:#2f6fed; color:#fff; border:0; border-radius:9px; padding:10px 18px; font-size:14px; cursor:pointer; }
+ button:hover { filter:brightness(1.08); }
+ #status { margin-left:12px; font-size:13px; color:#3a7d44; }
+</style></head><body>
+<div class="card">
+ <h1>Микрофон плагина TalkerBox STT</h1>
+ <p>Выбранное устройство используется всегда, независимо от того, что Windows назначила по умолчанию.</p>
+ <div id="list">загрузка…</div>
+ <div style="margin-top:18px"><button onclick="save()">Сохранить</button><span id="status"></span></div>
+</div>
+<script>
+let devices = [], current = null;
+async function load() {
+  const r = await fetch('/devices'); const d = await r.json();
+  devices = d.devices || []; current = d.current;
+  const box = document.getElementById('list');
+  if (!devices.length) { box.textContent = 'Устройства ввода не найдены'; return; }
+  box.innerHTML = devices.map(x => `
+    <label>
+      <input type="radio" name="mic" value="${x.index}" ${String(x.index) === String(current) ? 'checked' : ''}>
+      <span><span class="name">${x.name || 'Устройство ' + x.index}</span><br>
+      <span class="meta">индекс ${x.index} · каналов ${x.channels}${x.default ? ' · по умолчанию в Windows' : ''}</span></span>
+    </label>`).join('');
+}
+async function save() {
+  const el = document.querySelector('input[name=mic]:checked');
+  if (!el) return;
+  const r = await fetch('/mic', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ device: Number(el.value) }) });
+  const d = await r.json();
+  document.getElementById('status').textContent = d.ok ? 'сохранено: ' + d.device : 'ошибка';
+}
+load();
+</script></body></html>"""
+
+def build_app(holder, get_device, dictionary_path):
+    from fastapi import FastAPI, Request, WebSocket
+    from fastapi.responses import HTMLResponse
+    from fastapi.middleware.cors import CORSMiddleware
+    from fastapi.responses import JSONResponse
+
+    app = FastAPI(title="Talker Voice service")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],      # локальный сервис: страница DSH ходит к нему кросс-доменно
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    dictionary = Dictionary(dictionary_path)
+
+    @app.post("/dictionary")
+    async def add_dictionary(request: Request):
+        """Дописать правило в словарь: {"target": "JSON", "variants": ["джисон"]}."""
+        try:
+            payload = await request.json()
+        except Exception:
+            return JSONResponse({"error": "ожидался JSON"}, status_code=400)
+        target = str(payload.get("target") or "").strip().strip("«»\"'")
+        variants = [str(v).strip().strip("«»\"'") for v in (payload.get("variants") or [])]
+        variants = [v for v in variants if v]
+        if not target or not variants:
+            return JSONResponse({"error": "нужны правильное слово и вариант"}, status_code=400)
+        line = "%s - %s" % (target, ", ".join(variants))
+        try:
+            with open(dictionary_path, "r", encoding="utf-8-sig") as fh:
+                existing_lines = fh.read().splitlines()
+        except OSError:
+            existing_lines = []
+
+        # если такое правильное слово уже есть строкой — дописываем варианты в неё,
+        # а не плодим вторую строку с тем же словом
+        target_key = target.strip().lower()
+        merged = None
+        for index, raw in enumerate(existing_lines):
+            stripped = raw.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = re.split(r"\s+[-–—]\s+", stripped, maxsplit=1)
+            if len(parts) != 2:
+                continue
+            if parts[0].strip().strip("«»\"'").lower() != target_key:
+                continue
+            current = [v.strip() for v in re.split(r"[,;]", parts[1]) if v.strip()]
+            lowered = {v.lower() for v in current}
+            added = [v for v in variants if v.lower() not in lowered]
+            if not added:
+                return {"ok": True, "line": stripped, "rules": dictionary.rules,
+                        "duplicate": True}
+            merged = "%s - %s" % (parts[0].strip(), ", ".join(current + added))
+            existing_lines[index] = merged
+            break
+
+        if merged is not None:
+            with open(dictionary_path, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("\n".join(existing_lines) + "\n")
+            print("DICT_MERGE %s" % merged, flush=True)
+            return {"ok": True, "line": merged, "rules": dictionary.rules, "merged": True}
+
+        if line.lower() in "\n".join(existing_lines).lower():
+            return {"ok": True, "line": line, "rules": dictionary.rules, "duplicate": True}
+        prefix = "" if not existing_lines or existing_lines[-1] == "" else "\n"
+        with open(dictionary_path, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(prefix + line + "\n")
+        print("DICT_ADD %s" % line, flush=True)
+        return {"ok": True, "line": line, "rules": dictionary.rules}
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "engine": "loaded" if holder.loaded else "idle",
+                "model": holder.model_dir, "pid": os.getpid()}
+
+    @app.post("/transcribe")
+    async def transcribe(request: Request):
+        raw = await request.body()
+        if not raw:
+            return JSONResponse({"error": "пустое тело"}, status_code=400)
+        loop = asyncio.get_running_loop()
+        try:
+            audio = read_wav_bytes(raw)
+        except Exception as exc:
+            return JSONResponse({"error": "WAV не прочитан: %s" % exc}, status_code=400)
+        engine = await loop.run_in_executor(None, holder.get)
+        engine.reset()
+        parts = []
+        for i in range(0, len(audio), BLOCK * 4):
+            parts.append(engine.feed(audio[i:i + BLOCK * 4]))
+        parts.append(engine.flush())
+        text = dictionary.apply("".join(parts).strip())
+        return {"text": text, "seconds": round(len(audio) / SAMPLE_RATE, 2)}
+
+    @app.websocket("/stream")
+    async def stream(ws: WebSocket):
+        await ws.accept()
+        loop = asyncio.get_running_loop()
+        recorder = Recorder(get_device())
+        engine = None
+        raw_text = ""
+        recording = False
+
+        async def send(payload):
+            try:
+                await ws.send_text(json.dumps(payload, ensure_ascii=False))
+            except Exception:
+                pass
+
+        async def pump():
+            """Читает микрофон, кормит движок и отдаёт текст нарастающим итогом."""
+            nonlocal engine, raw_text
+            last_level = 0.0
+            packets = 0
+            restarts = 0
+            audio_seconds = 0.0
+            while recording:
+                chunk = await loop.run_in_executor(None, recorder.read, 0.2)
+                if chunk is None:
+                    # поток мог замолчать (USB-микрофон, сон устройства) — поднимаем заново
+                    silence = time.monotonic() - recorder.last_chunk_at
+                    if silence > 2.5 and restarts < 3:
+                        restarts += 1
+                        print("MIC_STALL %.1f s — перезапуск потока (%d)"
+                              % (silence, restarts), flush=True)
+                        try:
+                            await loop.run_in_executor(None, recorder.restart)
+                            await send({"type": "level", "value": 0.0})
+                            await send({"type": "notice",
+                                        "text": "микрофон переподключён — говорите"})
+                        except Exception as exc:
+                            print("MIC_RESTART_ERROR %s" % exc, flush=True)
+                    continue
+                audio = recorder.normalize(chunk)
+                level = float(np.abs(audio).mean()) / 32768.0
+                if level - last_level > 0.01 or last_level - level > 0.05:
+                    last_level = level
+                    await send({"type": "level", "value": round(min(1.0, level * 6), 3)})
+                try:
+                    delta = await loop.run_in_executor(None, engine.feed, audio)
+                except Exception as exc:
+                    print("FEED_ERROR %s" % exc, flush=True)
+                    await send({"type": "error", "text": "распознавание: %s" % exc})
+                    break
+                packets += 1
+                audio_seconds += audio.size / float(SAMPLE_RATE)
+                if delta:
+                    raw_text += delta
+                    await send({"type": "partial", "text": dictionary.apply(raw_text)})
+                if packets % 100 == 0:
+                    print("WS_STATS packets=%d audio=%.0f s text=%d restarts=%d overflows=%d"
+                          % (packets, audio_seconds, len(raw_text), restarts,
+                             recorder.overflows), flush=True)
+
+        try:
+            pump_task = None
+            while True:
+                raw = await ws.receive_text()
+                try:
+                    msg = json.loads(raw)
+                except ValueError:
+                    continue
+                cmd = msg.get("cmd")
+                if cmd == "ping":
+                    await send({"type": "pong"})
+                elif cmd == "start":
+                    if recording:
+                        await send({"type": "started"})
+                        continue
+                    try:
+                        engine = await loop.run_in_executor(None, holder.get)
+                        engine.reset()
+                    except Exception as exc:
+                        await send({"type": "error", "text": "модель: %s" % exc})
+                        continue
+                    raw_text = ""
+                    try:
+                        recorder.start()
+                    except Exception as exc:
+                        await send({"type": "error", "text": "микрофон: %s" % exc})
+                        continue
+                    recording = True
+                    pump_task = asyncio.create_task(pump())
+                    await send({"type": "started"})
+                elif cmd in ("stop", "cancel"):
+                    if not recording:
+                        await send({"type": "final", "text": ""})
+                        continue
+                    recording = False
+                    if pump_task is not None:
+                        await asyncio.gather(pump_task, return_exceptions=True)
+                        pump_task = None
+                    await asyncio.sleep(0.1)      # хвост очереди успевает уйти
+                    recorder.stop()
+                    if cmd == "stop" and engine is not None:
+                        tail = await loop.run_in_executor(None, engine.flush)
+                        if tail:
+                            raw_text += tail
+                    holder.touch()
+                    final_text = "" if cmd == "cancel" else dictionary.apply(raw_text)
+                    await send({"type": "final", "text": final_text})
+                    raw_text = ""
+        except Exception:
+            pass
+        finally:
+            recording = False
+            recorder.stop()
+
+
+    @app.get("/devices")
+    async def devices():
+        try:
+            return {"devices": list_input_devices(), "current": MIC_STATE.get("device")}
+        except Exception as exc:
+            return {"devices": [], "current": None, "error": str(exc)}
+
+    @app.get("/mic")
+    async def get_mic():
+        return {"device": MIC_STATE.get("device")}
+
+    @app.post("/mic")
+    async def set_mic(payload: dict):
+        value = payload.get("device")
+        if value is None or str(value).strip() == "":
+            MIC_STATE["device"] = None
+        else:
+            text = str(value).strip()
+            MIC_STATE["device"] = int(text) if text.isdigit() else text
+        save_mic_choice(MIC_STATE["device"], ENDPOINT_MAP.get(MIC_STATE["device"]))
+        return {"ok": True, "device": MIC_STATE["device"]}
+
+    @app.get("/", response_class=HTMLResponse)
+    async def mic_page():
+        return MIC_PAGE
+
+    return app
+
+
+def port_is_free(host, port):
+    """Свободен ли порт. Важно на Windows: без SO_REUSEADDR, иначе bind «успешен» на занятом."""
+    import socket
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model-dir", default=DEFAULT_MODEL)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8770)
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--context-ms", type=int, default=320)
+    parser.add_argument("--mic", default="")
+    parser.add_argument("--dictionary", default=DEFAULT_DICTIONARY)
+    args = parser.parse_args()
+
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    except Exception:
+        pass
+
+    # Защита от второго экземпляра: иначе два сервиса делят микрофон и «глушат» друг друга
+    if not port_is_free(args.host, args.port):
+        print("PORT_BUSY %s:%d — уже запущен другой экземпляр сервиса. "
+              "Остановите его (диспетчер задач → python.exe) или укажите другой --port."
+              % (args.host, args.port), flush=True)
+        return 2
+
+    _mic = args.mic.strip()
+    if _mic.isdigit():
+        device = int(_mic)
+    elif _mic:
+        device = _mic
+    else:
+        device = load_mic_choice()
+    if device is None:
+        device = pick_best_device()
+        if device is not None:
+            print("MIC_AUTO %s" % device, flush=True)
+    holder = EngineHolder(args.model_dir, args.context_ms, args.threads)
+    stop_event = threading.Event()
+    threading.Thread(target=holder.idle_loop, args=(stop_event,), daemon=True).start()
+
+    MIC_STATE["device"] = device
+    app = build_app(holder, lambda: MIC_STATE.get("device"), args.dictionary)
+    print("SERVICE_START http://%s:%d model=%s dict=%s (правил: %d)"
+          % (args.host, args.port, args.model_dir, args.dictionary,
+             Dictionary(args.dictionary).rules), flush=True)
+    import uvicorn
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning",
+                ws_ping_interval=None, ws_ping_timeout=None)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
