@@ -49,9 +49,11 @@ function startService(config) {
   }
   const args = [script, '--port', String(config.port ?? 8770), '--model-dir', modelDir,
     '--threads', String(config.threads ?? 4), '--context-ms', String(config.contextMs ?? 320)]
-  if (config.mic) {
-    const mic = String(config.mic).trim()
-    args.push('--mic', /^\d+$/.test(mic) ? mic : mic)
+  // Микрофон выбирается в интерфейсе (имя пишется в mic.json). Числовой индекс не передаём:
+  // индексы меняются между запусками и подставляют чужое устройство.
+  const micSetting = String(config.mic ?? '').trim()
+  if (micSetting && !/^\d+$/.test(micSetting)) {
+    args.push('--mic', micSetting)
   }
   const child = spawn(python, args, {
     cwd: HERE,

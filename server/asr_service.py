@@ -40,48 +40,74 @@ from vocab import Dictionary               # noqa: E402
 
 MIC_FILE = os.path.join(BASE_DIR, "mic.json")
 MIC_STATE = {"device": None}          # текущее выбранное устройство (индекс или имя)
+MIC_STORED = {"name": None}           # имя из mic.json — что выбрал пользователь
 MIC_LOCK = threading.Lock()
 
 
+def normalize_name(name):
+    """Имя устройства без хвостов вида " - Input" и лишних пробелов, в нижнем регистре."""
+    text = str(name or "").strip().lower()
+    for suffix in (" - input", " (input)", " input"):
+        if text.endswith(suffix):
+            text = text[: -len(suffix)].strip()
+    return " ".join(text.split())
+
+
 def resolve_by_name(name):
-    """Ищет рабочее устройство с таким именем — индекс мог измениться."""
+    """Ищет рабочее устройство с таким именем: точное совпадение, затем вхождение."""
     try:
         import sounddevice as sd
         devices = list(sd.query_devices())
-        target = str(name or "").strip().lower()
+        target = normalize_name(name)
         if not target:
             return None
-        for idx, dev in enumerate(devices):
-            if dev.get("max_input_channels", 0) <= 0:
-                continue
-            if str(dev.get("name", "")).strip().lower() != target:
-                continue
+
+        def openable(index):
             try:
-                sd.check_input_settings(device=idx, samplerate=SAMPLE_RATE, channels=1, dtype="int16")
-                return idx
+                sd.check_input_settings(device=index, samplerate=SAMPLE_RATE, channels=1, dtype="int16")
+                return True
             except Exception:
-                continue
+                return False
+
+        inputs = [(idx, normalize_name(dev.get("name", "")))
+                  for idx, dev in enumerate(devices)
+                  if dev.get("max_input_channels", 0) > 0]
+
+        for idx, dev_name in inputs:
+            if dev_name == target and openable(idx):
+                return idx
+        for idx, dev_name in inputs:
+            if (dev_name.startswith(target) or target.startswith(dev_name)) and openable(idx):
+                return idx
+        for idx, dev_name in inputs:
+            if (target in dev_name or dev_name in target) and openable(idx):
+                return idx
     except Exception:
         pass
     return None
 
 
 def load_mic_choice():
+    """Возвращает (устройство, сохранённое имя, найдено_ли).
+
+    Если в файле есть имя, но такого устройства сейчас нет — НЕ подставляем старый индекс
+    (после перезапуска под ним оказывается другой микрофон). Пусть вызывающий возьмёт рабочее.
+    """
     try:
         if os.path.exists(MIC_FILE):
             with open(MIC_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            name = data.get("name")
+            name = str(data.get("name") or "").strip() or None
             if name:
                 resolved = resolve_by_name(name)
-                if resolved is not None:
-                    return resolved
+                return (resolved, name, resolved is not None)
             value = data.get("device")
             if value is not None and str(value).strip() != "":
-                return int(value) if str(value).isdigit() else str(value)
+                device = int(value) if str(value).isdigit() else str(value)
+                return (device, None, True)
     except Exception:
         pass
-    return None
+    return (None, None, False)
 
 
 def save_mic_choice(value, name=None):
@@ -619,7 +645,14 @@ def build_app(holder, get_device, dictionary_path):
     @app.get("/devices")
     async def devices():
         try:
-            return {"devices": list_input_devices(), "current": MIC_STATE.get("device")}
+            items = list_input_devices()
+            current = MIC_STATE.get("device")
+            return {
+                "devices": items,
+                "current": current,
+                "current_name": ENDPOINT_MAP.get(current),
+                "stored_name": MIC_STORED.get("name"),
+            }
         except Exception as exc:
             return {"devices": [], "current": None, "error": str(exc)}
 
@@ -630,13 +663,18 @@ def build_app(holder, get_device, dictionary_path):
     @app.post("/mic")
     async def set_mic(payload: dict):
         value = payload.get("device")
+        name = str(payload.get("name") or "").strip() or None
         if value is None or str(value).strip() == "":
             MIC_STATE["device"] = None
         else:
             text = str(value).strip()
             MIC_STATE["device"] = int(text) if text.isdigit() else text
-        save_mic_choice(MIC_STATE["device"], ENDPOINT_MAP.get(MIC_STATE["device"]))
-        return {"ok": True, "device": MIC_STATE["device"]}
+        if name is None:
+            name = ENDPOINT_MAP.get(MIC_STATE["device"])
+        MIC_STORED["name"] = name
+        save_mic_choice(MIC_STATE["device"], name)
+        print("MIC_SET device=%s name=%s" % (MIC_STATE["device"], name), flush=True)
+        return {"ok": True, "device": MIC_STATE["device"], "name": name}
 
     @app.get("/", response_class=HTMLResponse)
     async def mic_page():
@@ -683,12 +721,26 @@ def main():
         return 2
 
     _mic = args.mic.strip()
+    stored_name = None
     if _mic.isdigit():
-        device = int(_mic)
-    elif _mic:
+        # индекс устройства нестабилен между запусками — привязка только по имени
+        print("MIC_ARG_IGNORED индекс %s: привязка по имени из mic.json; "
+              "выберите микрофон в списке под кнопкой" % _mic, flush=True)
+        _mic = ""
+    if _mic:
         device = _mic
+        stored_name = _mic
+        MIC_STORED["name"] = stored_name
     else:
-        device = load_mic_choice()
+        device, stored_name, resolved = load_mic_choice()
+        MIC_STORED["name"] = stored_name
+        if stored_name and not resolved:
+            print("MIC_FALLBACK имя %r сейчас недоступно — берём рабочее устройство"
+                  % stored_name, flush=True)
+        elif stored_name and resolved:
+            # индекс мог поменяться — переписываем файл актуальной парой
+            save_mic_choice(device, stored_name)
+            print("MIC_RESOLVED %r -> индекс %s" % (stored_name, device), flush=True)
     if device is None:
         device = pick_best_device()
         if device is not None:

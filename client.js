@@ -187,6 +187,7 @@ window.__ModuleLoader__.load({
       }, [])
       const [mics, setMics] = React.useState([])
       const [micId, setMicId] = React.useState(null)
+      const [micInfo, setMicInfo] = React.useState({ currentName: '', storedName: '' })
 
       React.useEffect(() => () => {
         closingRef.current = true
@@ -223,15 +224,20 @@ window.__ModuleLoader__.load({
       }, [recording, actions])
 
       // список микрофонов и выбор устройства
+      const applyDevices = d => {
+        setMics(Array.isArray(d.devices) ? d.devices : [])
+        setMicId(d.current != null ? d.current : null)
+        setMicInfo({
+          currentName: d.current_name || '',
+          storedName: d.stored_name || '',
+        })
+      }
+
       React.useEffect(() => {
         let alive = true
         fetch('http://127.0.0.1:' + PORT + '/devices')
           .then(r => r.json())
-          .then(d => {
-            if (!alive) return
-            setMics(Array.isArray(d.devices) ? d.devices : [])
-            setMicId(d.current != null ? d.current : null)
-          })
+          .then(d => { if (alive) applyDevices(d) })
           .catch(() => {})
         return () => { alive = false }
       }, [])
@@ -239,20 +245,20 @@ window.__ModuleLoader__.load({
       const refreshMics = () => {
         fetch('http://127.0.0.1:' + PORT + '/devices')
           .then(r => r.json())
-          .then(d => {
-            setMics(Array.isArray(d.devices) ? d.devices : [])
-            setMicId(d.current != null ? d.current : null)
-          })
+          .then(applyDevices)
           .catch(() => {})
       }
 
       const chooseMic = value => {
         const id = Number(value)
+        const item = mics.find(entry => String(entry.index) === String(value))
+        const name = item ? item.name : ''
         setMicId(id)
+        setMicInfo(prev => ({ ...prev, storedName: name, currentName: name }))
         fetch('http://127.0.0.1:' + PORT + '/mic', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ device: id }),
+          body: JSON.stringify({ device: id, name }),
         }).catch(() => {})
       }
 
@@ -592,12 +598,20 @@ window.__ModuleLoader__.load({
       const selectedMic = mics.find(item => String(item.index) === String(micId))
       const selectedColor = colorMap.get(String(micId)) || MIC_NEUTRAL
       const windowsDefault = mics.find(item => item.default)
+      const norm = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')
       // Windows назначила другой микрофон, чем выбран у нас — это надо видеть сразу
       const switched = Boolean(windowsDefault && String(windowsDefault.index) !== String(micId))
-      const selectTitle = switched
-        ? 'Windows переключила микрофон на: ' + windowsDefault.name + '. Сейчас используется: ' +
-          (selectedMic ? selectedMic.name : 'не выбран')
-        : 'Микрофон TalkerBox STT (цвет и метка — какое устройство выбрано)'
+      // Сохранённый микрофон недоступен, работает запасной — тоже предупреждаем
+      const fallback = Boolean(micInfo.storedName && micInfo.currentName &&
+        norm(micInfo.storedName) !== norm(micInfo.currentName))
+      const warn = switched || fallback
+      const selectTitle = fallback
+        ? 'Сохранённый микрофон «' + micInfo.storedName + '» сейчас недоступен, используется «' +
+          micInfo.currentName + '». Выберите нужный в списке.'
+        : switched
+          ? 'Windows переключила микрофон на: ' + windowsDefault.name + '. Сейчас используется: ' +
+            (selectedMic ? selectedMic.name : 'не выбран')
+          : 'Микрофон TalkerBox STT (цвет и метка — какое устройство выбрано)'
       const micSelect = mics.length > 1
         ? h('select', {
             title: selectTitle,
@@ -607,7 +621,7 @@ window.__ModuleLoader__.load({
             disabled: recording,
             style: {
               height: 24, maxWidth: 190, fontSize: 11, borderRadius: 6,
-              border: switched ? '2px solid #e0a100' : '1px solid ' + selectedColor.border,
+              border: warn ? '2px solid #e0a100' : '1px solid ' + selectedColor.border,
               background: selectedColor.bg,
               color: selectedColor.fg,
               fontWeight: 600,
