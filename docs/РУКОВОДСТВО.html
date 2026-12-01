@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TalkerBox STT — руководство пользователя</title>
+<style>
+  :root {
+    --green: #2e8b75;
+    --green-dark: #246b5b;
+    --ink: #1f2430;
+    --muted: #67708a;
+    --line: #e3e6ee;
+    --bg: #f6f7f4;
+    --card: #ffffff;
+    --pink: #ffc2dc;
+    --blue: #b9d4ff;
+    --mint: #a6e8a6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.65 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  header.hero {
+    background: linear-gradient(135deg, #246b5b 0%, #2e8b75 60%, #48a58c 100%);
+    color: #fff;
+    padding: 44px 24px 38px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  header.hero h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -.3px; }
+  header.hero p { margin: 0; opacity: .92; font-size: 16px; max-width: 640px; }
+  .badge {
+    display: inline-block; margin-bottom: 14px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(255,255,255,.16); font-size: 12px; letter-spacing: .3px;
+  }
+  main { padding: 28px 24px 60px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px 24px; margin: 0 0 18px;
+  }
+  h2 { font-size: 20px; margin: 0 0 12px; }
+  h3 { font-size: 16px; margin: 20px 0 8px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0 8px 22px; padding: 0; }
+  li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #fafbf8; font-weight: 600; }
+  code, kbd {
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px;
+    background: #f2f4ef; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px;
+  }
+  kbd { background: #fff; border-bottom-width: 2px; }
+  pre {
+    background: #1f2430; color: #e9edf2; padding: 14px 16px; border-radius: 10px;
+    overflow-x: auto; font: 13px/1.55 "Cascadia Mono", Consolas, monospace;
+  }
+  pre code { background: none; border: 0; padding: 0; color: inherit; }
+  .note {
+    border-left: 4px solid var(--green); background: #f1f8f5; padding: 10px 14px;
+    border-radius: 0 10px 10px 0; margin: 12px 0;
+  }
+  .warn {
+    border-left: 4px solid #d9a300; background: #fff8e6; padding: 10px 14px;
+    border-radius: 0 10px 10px 0; margin: 12px 0;
+  }
+  .toc { columns: 2; column-gap: 28px; }
+  .toc a { color: var(--green-dark); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+    border-radius: 999px; font-size: 13px; border: 1px solid var(--line); background: #fff;
+  }
+  .chip.pink { background: var(--pink); border-color: #e06a9e; }
+  .chip.blue { background: var(--blue); border-color: #5b8fd6; }
+  .chip.mint { background: var(--mint); border-color: #3fa03f; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; padding: 0 24px 40px; }
+  a { color: var(--green-dark); }
+  @media print {
+    body { background: #fff; }
+    header.hero { background: #2e8b75; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .card { break-inside: avoid; border-color: #ccc; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <span class="badge">Руководство пользователя · версия 1.0.0</span>
+    <h1>TalkerBox STT</h1>
+    <p>Голосовой ввод прямо в DeepSeek Harness: диктуете — текст появляется в поле сообщения.
+       Распознавание локальное, без облака и подписок.</p>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="card">
+    <h2>Содержание</h2>
+    <div class="toc">
+      <ol>
+        <li><a href="#what">Что это такое</a></li>
+        <li><a href="#req">Что нужно для работы</a></li>
+        <li><a href="#install">Установка</a></li>
+        <li><a href="#first">Первый запуск</a></li>
+        <li><a href="#ui">Интерфейс</a></li>
+        <li><a href="#keys">Клавиши и мышь</a></li>
+        <li><a href="#mic">Микрофон</a></li>
+        <li><a href="#dict">Словарь</a></li>
+        <li><a href="#privacy">Приватность</a></li>
+        <li><a href="#trouble">Если что-то не работает</a></li>
+        <li><a href="#settings">Настройки</a></li>
+        <li><a href="#tech">Как устроено (для любопытных)</a></li>
+        <li><a href="#update">Обновление и удаление</a></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="card" id="what">
+    <h2>1. Что это такое</h2>
+    <p>TalkerBox STT — плагин для DSH (DeepSeek Harness). Он добавляет рядом с полем ввода
+      кнопку микрофона: нажали — говорите, текст появляется в черновике сообщения. Дальше
+      правите мышкой и отправляете как обычно.</p>
+    <p>Распознавание выполняет модель <b>GigaAM-v4</b> (Сбер, MIT) прямо на вашем компьютере,
+      в формате ONNX int8 — без PyTorch и без интернета.</p>
+    <div class="note">
+      <b>Главное:</b> аудио не покидает компьютер. Никаких облачных подписок и лимитов —
+      плагин работает и без сети (сеть нужна только самому DSH для общения с моделью).
+    </div>
+  </section>
+
+  <section class="card" id="req">
+    <h2>2. Что нужно для работы</h2>
+    <ul>
+      <li>Windows 10/11, DSH (DeepSeek Harness) установлен и запущен;</li>
+      <li>Python 3.10+ (установщик создаёт отдельное окружение сам);</li>
+      <li>~700 МБ на диске (модель 240 МБ + окружение ~150 МБ + запас);</li>
+      <li>~0,4 ГБ оперативной памяти, пока модель загружена (в простое — около 80 МБ);</li>
+      <li>микрофон (USB-гарнитура, петличка, встроенный).</li>
+    </ul>
+  </section>
+
+  <section class="card" id="install">
+    <h2>3. Установка</h2>
+    <h3>Способ А. Установщик из архива (рекомендуется)</h3>
+    <ol>
+      <li>Распакуйте архив <code>TalkerVoice-Plugin-v1.0.0.zip</code> в любую папку.</li>
+      <li>Запустите <code>УСТАНОВИТЬ.bat</code> — он создаст окружение Python и поставит зависимости
+        (нужен интернет, около 40 МБ, один раз).</li>
+      <li>В DSH: <b>Плагины → добавить из папки</b> → выберите папку <code>plugin</code>.
+        Можно и через менеджер плагинов, указав путь к папке.</li>
+      <li>Перезапустите DSH или обновите окно (<kbd>Ctrl</kbd>+<kbd>R</kbd>).</li>
+    </ol>
+    <h3>Способ Б. Уже готовая папка плагина</h3>
+    <p>Если плагин уже лежит в <code>D:\DSH\plugins\talker-voice</code> и окружение
+      <code>venv</code> создано, достаточно установить бандл из этой папки и обновить окно.</p>
+    <div class="warn">
+      <b>Один экземпляр.</b> Сервис плагина занимает порт <code>8770</code>. Если запущено
+      два сервиса, микрофон «глохнет» — поэтому второй экземпляр теперь сам отказывается
+      стартовать с сообщением <code>PORT_BUSY</code>.
+    </div>
+  </section>
+
+  <section class="card" id="first">
+    <h2>4. Первый запуск</h2>
+    <ol>
+      <li>Нажмите на кнопку 🎤 рядом с полем ввода или клавишу <kbd>Space</kbd> на пустом поле.</li>
+      <li>Кнопка покраснеет, рядом появится секундомер — говорите обычным голосом,
+        микрофон держите в 20–30 см.</li>
+      <li>Остановите: <kbd>Space</kbd>, <kbd>Enter</kbd> или клик по кнопке.</li>
+      <li>Текст останется в поле. Проверьте, поправьте и отправьте — <kbd>Enter</kbd>.</li>
+    </ol>
+    <div class="note">
+      Первая диктовка после запуска DSH ждёт ~2 секунды — грузится модель. После 10 минут тишины
+      модель выгружается из памяти и загружается снова при следующей диктовке.
+    </div>
+  </section>
+
+  <section class="card" id="ui">
+    <h2>5. Интерфейс</h2>
+    <p>В строке ввода, рядом с кнопкой микрофона:</p>
+    <ul>
+      <li><b>Список микрофонов</b> — слева от 🎤, окрашен в цвет выбранного устройства;</li>
+      <li><b>Кнопка 🎤</b> — серая в покое, красная во время записи;</li>
+      <li><b>Секундомер</b> — появляется во время записи, показывает <code>мм:сс</code>.</li>
+    </ul>
+    <h3>Цвета и метки устройств</h3>
+    <div class="chips">
+      <span class="chip pink">🩷 USB Audio Device</span>
+      <span class="chip blue">🔵 Realtek</span>
+      <span class="chip mint">🟢 цифровой / CX31993 / HIFI</span>
+      <span class="chip">🟣 🟠 🟡 🔴 🟤 ⚫ остальные</span>
+    </div>
+    <p>Цвет нужен, чтобы сразу замечать смену микрофона: Windows любит переключать устройство
+      при подключении наушников, и это легко пропустить, если поле однотонное.</p>
+    <h3>Оранжевая рамка</h3>
+    <p>Появляется, когда что-то не так с микрофоном:</p>
+    <ul>
+      <li>Windows назначила микрофон по умолчанию, отличный от выбранного в плагине;</li>
+      <li>сохранённый микрофон сейчас недоступен (отключили) — работает запасной.</li>
+    </ul>
+    <p>Наведите курсор на список — в подсказке будет написано, какой микрофон Windows и какой
+      используется на самом деле.</p>
+  </section>
+
+  <section class="card" id="keys">
+    <h2>6. Клавиши и мышь</h2>
+    <table>
+      <thead><tr><th>Действие</th><th>Результат</th></tr></thead>
+      <tbody>
+        <tr><td>Клик по 🎤</td><td>начать диктовку</td></tr>
+        <tr><td>Повторный клик по 🎤</td><td>остановить диктовку, текст остаётся в поле</td></tr>
+        <tr><td><kbd>Space</kbd> на пустом поле</td><td>начать диктовку</td></tr>
+        <tr><td><kbd>Space</kbd> во время записи</td><td>остановить диктовку</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd> / <kbd>Alt</kbd>+<kbd>Space</kbd></td><td>начать, даже если в поле уже есть текст</td></tr>
+        <tr><td><kbd>Enter</kbd> во время записи</td><td>остановить</td></tr>
+        <tr><td><kbd>Enter</kbd> после остановки</td><td>отправить сообщение (как обычно)</td></tr>
+        <tr><td><kbd>Escape</kbd></td><td>стереть надиктованное и начать заново</td></tr>
+        <tr><td>Правый клик по 🎤 при выделенном слове</td><td>добавить слово в словарь</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td>не перехватывается — обычное поведение</td></tr>
+      </tbody>
+    </table>
+    <div class="note">
+      Почему <kbd>Space</kbd> запускает только на пустом поле: иначе пробел нельзя было бы
+      напечатать в тексте. Когда текст уже есть, пробел остаётся пробелом, а для диктовки
+      используйте <kbd>Ctrl</kbd>+<kbd>Space</kbd>.
+    </div>
+  </section>
+
+  <section class="card" id="mic">
+    <h2>7. Микрофон</h2>
+    <h3>Выбор устройства</h3>
+    <p>Список рядом с 🎤 показывает все входные устройства системы — без виртуальных дублей
+      и технических копий (MME/DirectSound/WASAPI). Выбор сохраняется сразу, без перезапуска.</p>
+    <h3>Привязка к устройству</h3>
+    <p>Выбранный микрофон используется всегда, независимо от того, что Windows назначила
+      по умолчанию. Привязка хранится по <b>имени</b> устройства в файле
+      <code>server/mic.json</code>: если индексы после переподключения съедут, плагин найдёт
+      микрофон по имени.</p>
+    <p>Если микрофон отключили, плагин возьмёт рабочее устройство и покажет оранжевую рамку —
+      тихой подмены без предупреждения не будет.</p>
+    <h3>Страница в браузере</h3>
+    <p>Резервный способ: откройте <code>http://127.0.0.1:8770/</code> — тот же список устройств
+      и кнопка «Сохранить».</p>
+  </section>
+
+  <section class="card" id="dict">
+    <h2>8. Словарь</h2>
+    <p>Модель иногда слышит слова по-своему: «джисон» вместо JSON, «Gigaem» вместо GigaAM.
+      Чтобы не править каждый раз руками, есть словарь замен.</p>
+    <h3>Как добавить слово</h3>
+    <ol>
+      <li>Выделите неверное слово в поле ввода (можно и в уже отправленном сообщении).</li>
+      <li>Нажмите <b>правую кнопку мыши на 🎤</b>.</li>
+      <li>В окне будет написано, как поняла модель; введите правильное написание.</li>
+      <li><kbd>Enter</kbd> или «Добавить» — правило сразу работает.</li>
+    </ol>
+    <h3>Файл словаря</h3>
+    <p>Правила лежат в <code>vocabularies/Словарь.txt</code>, формат простой:</p>
+    <pre><code># Правильное слово - как поняла модель, ещё вариант
+Harness - Harvest, Харвис
+GigaAM - Gigaem
+JSON - джисон</code></pre>
+    <ul>
+      <li>заменяются целые слова, регистр не важен;</li>
+      <li>маска со звёздочкой: <code>Time Web - ~тайм*</code>;</li>
+      <li>файл перечитывается на лету — перезапуск не нужен;</li>
+      <li>если правильное слово уже есть, новый вариант дописывается в ту же строку;</li>
+      <li>в словарь добавляем только реальные ошибки распознавания — ничего не придумываем заранее.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="privacy">
+    <h2>9. Приватность</h2>
+    <ul>
+      <li>Модель и распознавание — на вашем компьютере;</li>
+      <li>аудио не отправляется в интернет и не сохраняется на диск;</li>
+      <li>словарь и настройки — локальные файлы в папке плагина;</li>
+      <li>сервис слушает только <code>127.0.0.1</code> и недоступен из сети.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="trouble">
+    <h2>10. Если что-то не работает</h2>
+    <table>
+      <thead><tr><th>Симптом</th><th>Что сделать</th></tr></thead>
+      <tbody>
+        <tr><td>Кнопки нет</td><td>Проверьте, что плагин включён в списке; обновите окно <kbd>Ctrl</kbd>+<kbd>R</kbd>.</td></tr>
+        <tr><td>«Сервис не отвечает»</td><td>Перезапустите DSH. Проверьте, что порт 8770 не занят другим экземпляром.</td></tr>
+        <tr><td>Тишина, текст не появляется</td><td>Посмотрите на цвет списка: не переключился ли микрофон. Выберите нужный вручную. Проверьте уровень в настройках Windows.</td></tr>
+        <tr><td>Оранжевая рамка</td><td>Наведите курсор: в подсказке написано, какой микрофон используется и почему.</td></tr>
+        <tr><td>Медленно первая диктовка</td><td>Нормально: грузится модель (~2 с).</td></tr>
+        <tr><td>Обрыв записи</td><td>Если микрофон «отвалился», сервис перезапускает поток и присылает уведомление.</td></tr>
+        <tr><td>Английские слова плохо</td><td>Модель русская; сложные термины добавьте в словарь.</td></tr>
+      </tbody>
+    </table>
+    <p>Логи сервиса идут в консоль DSH; при ручном запуске — в файл, который вы указали.</p>
+  </section>
+
+  <section class="card" id="settings">
+    <h2>11. Настройки</h2>
+    <p>Файл <code>cordis.patch.yml</code> в профиле DSH, секция <code>config</code> у строки
+      <code>talker-voice</code>:</p>
+    <table>
+      <thead><tr><th>Параметр</th><th>По умолчанию</th><th>Что делает</th></tr></thead>
+      <tbody>
+        <tr><td><code>port</code></td><td>8770</td><td>порт локального сервиса</td></tr>
+        <tr><td><code>threads</code></td><td>4</td><td>потоки onnxruntime</td></tr>
+        <tr><td><code>contextMs</code></td><td>320</td><td>контекст модели: 160 / 320 / 640 мс</td></tr>
+        <tr><td><code>modelDir</code></td><td>models/GigaAM-v4-onnx</td><td>папка модели</td></tr>
+        <tr><td><code>pythonPath</code></td><td>venv/Scripts/python.exe</td><td>интерпретатор сервиса</td></tr>
+        <tr><td><code>mic</code></td><td>пусто</td><td>принудительное имя устройства; число игнорируется</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" id="tech">
+    <h2>12. Как устроено (для любопытных)</h2>
+    <pre><code>client.js  ──WebSocket──▶  server/asr_service.py
+   кнопка, таймер                 FastAPI + uvicorn
+   список микрофонов              микрофон (sounddevice)
+   вставка текста                 движок GigaAM-v4 ONNX
+                                    │
+                              models/GigaAM-v4-onnx (int8)</code></pre>
+    <ul>
+      <li>Звук режется по контексту модели (320 мс) и распознаётся потоково;</li>
+      <li>текст приходит частями (<code>partial</code>) и в конце (<code>final</code>);</li>
+      <li>поле ввода обновляется штатными средствами DSH — без вмешательства в DOM;</li>
+      <li>модель — ONNX int8, без PyTorch: ~370 МБ памяти, RTF ≈ 0,12 (в 8 раз быстрее реального времени);</li>
+      <li>словарь применяется к тексту до вставки, поэтому исправления видны сразу.</li>
+    </ul>
+  </section>
+
+  <section class="card" id="update">
+    <h2>13. Обновление и удаление</h2>
+    <h3>Обновление</h3>
+    <ol>
+      <li>Замените файлы плагина новой версией (папка <code>plugin</code>).</li>
+      <li>Если менялся Python-код сервиса — перезапустите DSH (или выключите/включите плагин).</li>
+      <li>Ваши настройки и словарь остаются: <code>server/mic.json</code> и
+        <code>vocabularies/Словарь.txt</code> не перезаписываются.</li>
+    </ol>
+    <h3>Удаление</h3>
+    <ol>
+      <li>Отключите и удалите плагин в DSH.</li>
+      <li>Удалите папку плагина (если хотите сохранить словарь — скопируйте
+        <code>Словарь.txt</code> заранее).</li>
+    </ol>
+    <div class="note">
+      Модель можно переносить между установками: папка <code>models/GigaAM-v4-onnx</code>
+      самодостаточна.
+    </div>
+  </section>
+
+</main>
+<footer>
+  TalkerBox STT 1.0.0 · локальное распознавание речи для DeepSeek Harness ·
+  модель GigaAM-v4 (MIT) · движок и плагин — TalkerBox
+</footer>
+</body>
+</html>
