@@ -155,6 +155,10 @@ window.__ModuleLoader__.load({
       const lastOpenAtRef = React.useRef(0)
       const openRef = React.useRef(null)
       const stopRef = React.useRef(null)
+      const dictationRef = React.useRef(false)   // в поле есть текст, вставленный диктовкой
+      const dictOpenRef = React.useRef(false)
+      const recordingRef = React.useRef(false)
+      const draftRef = React.useRef('')
 
       // Браузер может сбросить выделение к моменту правого клика — запоминаем его заранее
       React.useEffect(() => {
@@ -326,6 +330,7 @@ window.__ModuleLoader__.load({
       const writeText = next => {
         const previous = textRef.current
         textRef.current = next
+        if (next) dictationRef.current = true
         if (!actions) return
         if (previous && next.startsWith(previous)) {
           const delta = next.slice(previous.length)
@@ -428,6 +433,9 @@ window.__ModuleLoader__.load({
         }
       }
       stopRef.current = stop
+      dictOpenRef.current = dictOpen
+      recordingRef.current = recording
+      draftRef.current = typeof draft === 'string' ? draft : ''
 
       // Enter во время записи — стоп без мыши. Повторный Enter отправит сообщение штатно.
       React.useEffect(() => {
@@ -443,6 +451,31 @@ window.__ModuleLoader__.load({
         window.addEventListener('keydown', onKeyDown, true)
         return () => window.removeEventListener('keydown', onKeyDown, true)
       }, [recording, actions])
+
+      // Escape — стереть надиктованное и начать заново, без выделения и Backspace
+      React.useEffect(() => {
+        const onKeyDown = event => {
+          if (event.key !== 'Escape') return
+          if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
+          if (dictOpenRef.current) return          // открыт диалог словаря — он закроется сам
+          if (!dictationRef.current) return
+          const currentDraft = String(draftRef.current || '')
+          if (!currentDraft.trim()) {
+            dictationRef.current = false
+            return
+          }
+          event.preventDefault()
+          event.stopPropagation()
+          if (recordingRef.current && stopRef.current) stopRef.current()
+          if (actions && actions.setDraft) actions.setDraft('')
+          textRef.current = ''
+          baseRef.current = ''
+          dictationRef.current = false
+          notify(actions, 'info', 'поле очищено — нажмите микрофон и диктуйте заново')
+        }
+        window.addEventListener('keydown', onKeyDown, true)
+        return () => window.removeEventListener('keydown', onKeyDown, true)
+      }, [actions])
 
       const onClick = () => {
         if (recording) stop()
