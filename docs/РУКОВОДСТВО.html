@@ -80,6 +80,7 @@
   .chip.mint { background: var(--mint); border-color: #3fa03f; }
   footer { color: var(--muted); font-size: 13px; text-align: center; padding: 0 24px 40px; }
   a { color: var(--green-dark); }
+  .mi { width: 17px; height: 17px; vertical-align: -3px; color: #767676; margin: 0 1px; }
   @media print {
     body { background: #fff; }
     header.hero { background: #2e8b75; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -88,6 +89,15 @@
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-mic" viewBox="0 0 16 16">
+    <rect x="5.6" y="1.6" width="4.8" height="7.2" rx="2.4" fill="currentColor"/>
+    <path d="M3.6 7.2v.6a4.4 4.4 0 0 0 8.8 0v-.6" fill="none" stroke="currentColor"
+          stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M8 12.4v2M5.6 14.4h4.8" fill="none" stroke="currentColor"
+          stroke-width="1.4" stroke-linecap="round"/>
+  </symbol>
+</svg>
 <header class="hero">
   <div class="wrap">
     <span class="badge">Руководство пользователя · версия 1.0.0</span>
@@ -168,7 +178,7 @@
   <section class="card" id="first">
     <h2>4. Первый запуск</h2>
     <ol>
-      <li>Нажмите на кнопку 🎤 рядом с полем ввода или клавишу <kbd>Space</kbd> на пустом поле.</li>
+      <li>Нажмите на кнопку <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg> рядом с полем ввода или клавишу <kbd>Space</kbd> на пустом поле.</li>
       <li>Кнопка покраснеет, рядом появится секундомер — говорите обычным голосом,
         микрофон держите в 20–30 см.</li>
       <li>Остановите: <kbd>Space</kbd>, <kbd>Enter</kbd> или клик по кнопке.</li>
@@ -184,8 +194,8 @@
     <h2>5. Интерфейс</h2>
     <p>В строке ввода, рядом с кнопкой микрофона:</p>
     <ul>
-      <li><b>Список микрофонов</b> — слева от 🎤, окрашен в цвет выбранного устройства;</li>
-      <li><b>Кнопка 🎤</b> — серая в покое, красная во время записи;</li>
+      <li><b>Список микрофонов</b> — слева от <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg>, окрашен в цвет выбранного устройства;</li>
+      <li><b>Кнопка <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg></b> — серая в покое, красная во время записи;</li>
       <li><b>Секундомер</b> — появляется во время записи, показывает <code>мм:сс</code>.</li>
     </ul>
     <h3>Цвета и метки устройств</h3>
@@ -212,15 +222,15 @@
     <table>
       <thead><tr><th>Действие</th><th>Результат</th></tr></thead>
       <tbody>
-        <tr><td>Клик по 🎤</td><td>начать диктовку</td></tr>
-        <tr><td>Повторный клик по 🎤</td><td>остановить диктовку, текст остаётся в поле</td></tr>
+        <tr><td>Клик по <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg></td><td>начать диктовку</td></tr>
+        <tr><td>Повторный клик по <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg></td><td>остановить диктовку, текст остаётся в поле</td></tr>
         <tr><td><kbd>Space</kbd> на пустом поле</td><td>начать диктовку</td></tr>
         <tr><td><kbd>Space</kbd> во время записи</td><td>остановить диктовку</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd> / <kbd>Alt</kbd>+<kbd>Space</kbd></td><td>начать, даже если в поле уже есть текст</td></tr>
         <tr><td><kbd>Enter</kbd> во время записи</td><td>остановить</td></tr>
         <tr><td><kbd>Enter</kbd> после остановки</td><td>отправить сообщение (как обычно)</td></tr>
         <tr><td><kbd>Escape</kbd></td><td>стереть надиктованное и начать заново</td></tr>
-        <tr><td>Правый клик по 🎤 при выделенном слове</td><td>добавить слово в словарь</td></tr>
+        <tr><td>Правый клик по <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg> при выделенном слове</td><td>добавить слово в словарь</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td>не перехватывается — обычное поведение</td></tr>
       </tbody>
     </table>
@@ -234,7 +244,7 @@
   <section class="card" id="mic">
     <h2>7. Микрофон</h2>
     <h3>Выбор устройства</h3>
-    <p>Список рядом с 🎤 показывает все входные устройства системы — без виртуальных дублей
+    <p>Список рядом с <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg> показывает все входные устройства системы — без виртуальных дублей
       и технических копий (MME/DirectSound/WASAPI). Выбор сохраняется сразу, без перезапуска.</p>
     <h3>Привязка к устройству</h3>
     <p>Выбранный микрофон используется всегда, независимо от того, что Windows назначила
@@ -255,7 +265,7 @@
     <h3>Как добавить слово</h3>
     <ol>
       <li>Выделите неверное слово в поле ввода (можно и в уже отправленном сообщении).</li>
-      <li>Нажмите <b>правую кнопку мыши на 🎤</b>.</li>
+      <li>Нажмите <b>правую кнопку мыши на <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg></b>.</li>
       <li>В окне будет написано, как поняла модель; введите правильное написание.</li>
       <li><kbd>Enter</kbd> или «Добавить» — правило сразу работает.</li>
     </ol>
