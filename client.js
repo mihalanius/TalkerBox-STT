@@ -1269,7 +1269,7 @@ window.__ModuleLoader__.load({
           'Править по правилам языка (иначе — только оформление)'),
 
         h('div', {
-          style: { marginTop: -6, marginBottom: 10, fontSize: 10.5, color: '#8b93a1', lineHeight: 1.4 },
+          style: { marginTop: -6, marginBottom: 10, fontSize: 10.5, color: '#5aa88f', lineHeight: 1.4 },
         },
           'Включайте для блогов, интервью и живых разговоров: там встречаются перегруженные фразы. ' +
           'Для аудиокниг и начиток готового текста выключите — правка не нужна.'),
