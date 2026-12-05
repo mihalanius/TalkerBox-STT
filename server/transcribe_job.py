@@ -37,7 +37,7 @@ def read_wav_mono(path):
 # --------------------------------------------------------------------------
 #  работа в дочернем процессе
 # --------------------------------------------------------------------------
-def worker_entry(config, path, speakers, names, events, remove_after):
+def worker_entry(config, path, speakers, names, events, remove_after, original_name=""):
     """Точка входа дочернего процесса. Общается только через events (Queue)."""
     workdir = tempfile.mkdtemp(prefix="tb_tr_")
     try:
@@ -68,9 +68,12 @@ def worker_entry(config, path, speakers, names, events, remove_after):
                                   speaker_name(row["speaker"], names), row["text"])
             for row in rows)
 
-        send(result={"segments": rows, "text": text, "duration": round(duration, 1),
-                     "diarization": warning is None},
-             stage="готово", progress=100)
+        payload = {"segments": rows, "text": text, "duration": round(duration, 1),
+                   "diarization": warning is None}
+        saved = save_result(config, original_name or os.path.basename(path), payload)
+        if saved:
+            payload["saved"] = saved
+        send(result=payload, stage="готово", progress=100)
     except Exception as exc:
         events.put({"error": str(exc)[:400]})
     finally:
@@ -81,6 +84,28 @@ def worker_entry(config, path, speakers, names, events, remove_after):
             except OSError:
                 pass
         events.put({"finished": True})
+
+
+def save_result(config, original_name, result):
+    """Пишет .txt и .json рядом, в папку расшифровок. Возвращает путь к txt."""
+    folder = config.get("output_dir")
+    if not folder:
+        return None
+    try:
+        os.makedirs(folder, exist_ok=True)
+        base = os.path.splitext(os.path.basename(original_name or "audio"))[0]
+        safe = "".join(ch for ch in base if ch.isalnum() or ch in " -_.")[:60].strip() or "audio"
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        txt_path = os.path.join(folder, "%s %s.txt" % (safe, stamp))
+        with open(txt_path, "w", encoding="utf-8", newline="\n") as fd:
+            fd.write(result["text"])
+        json_path = os.path.splitext(txt_path)[0] + ".json"
+        import json as _json
+        with open(json_path, "w", encoding="utf-8", newline="\n") as fd:
+            _json.dump(result, fd, ensure_ascii=False, indent=2)
+        return os.path.abspath(txt_path)
+    except Exception:
+        return None
 
 
 def speaker_name(speaker, names):
@@ -168,7 +193,8 @@ class JobManager:
         events = multiprocessing.Queue()
         process = multiprocessing.Process(
             target=worker_entry,
-            args=(self.config, path, speakers, names or [], events, remove_after),
+            args=(self.config, path, speakers, names or [], events, remove_after,
+                  original_name or os.path.basename(path)),
             daemon=True)
         job = {
             "id": job_id,

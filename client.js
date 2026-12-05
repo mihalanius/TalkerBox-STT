@@ -1056,7 +1056,11 @@ window.__ModuleLoader__.load({
         title: 'Расшифровка аудио и видео',
         'aria-label': 'Расшифровка аудио и видео',
         'aria-pressed': open,
-        onClick: () => setOpen(!open),
+        onClick: () => {
+          const next = !open
+          setOpen(next)
+          if (next) setPos(null)
+        },
         style: {
           width: 28, height: 28, display: 'inline-flex', alignItems: 'center',
           justifyContent: 'center', padding: 0, borderRadius: 8,
@@ -1078,6 +1082,7 @@ window.__ModuleLoader__.load({
         'aria-label': 'Расшифровка файла',
         style: {
           position: 'fixed',
+          WebkitAppRegion: 'no-drag',
           ...(pos ? { left: pos.x, top: pos.y } : { right: 77, bottom: 118 }),
           zIndex: 65, width: 430,
           maxHeight: '70vh', overflow: 'auto', padding: 14, borderRadius: 12,
@@ -1098,7 +1103,8 @@ window.__ModuleLoader__.load({
           onMouseDown: startDrag,
           title: 'Перетащите, чтобы подвинуть окно',
           style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                   marginBottom: 10, cursor: 'grab', userSelect: 'none' },
+                   marginBottom: 10, cursor: 'grab', userSelect: 'none',
+                   WebkitAppRegion: 'no-drag' },
         },
           h('div', { style: { fontWeight: 600, fontSize: 13 } }, 'Расшифровка файла'),
           h('button', {
@@ -1172,6 +1178,10 @@ window.__ModuleLoader__.load({
           ? h('div', null,
               h('div', { style: { fontSize: 11, color: '#6b7280', marginBottom: 6 } },
                 'длительность: ' + job.result.duration + ' с · реплик: ' + rows.length),
+              job.result.saved
+                ? h('div', { style: { fontSize: 10.5, color: '#8b93a1', marginBottom: 6, wordBreak: 'break-all' } },
+                    'сохранено: ' + job.result.saved)
+                : null,
               h('div', { style: { maxHeight: 190, overflow: 'auto', border: '1px solid #e6e9e4', borderRadius: 8, padding: 8, background: '#fff' } },
                 rows.slice(0, 60).map((row, index) =>
                   h('div', { key: index, style: { marginBottom: 5, lineHeight: 1.4 } },
@@ -1189,7 +1199,18 @@ window.__ModuleLoader__.load({
                   type: 'button', onClick: copyText,
                   style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #dcdcd8',
                     background: '#f4f4f2', cursor: 'pointer', fontSize: 12 },
-                }, 'Копировать')))
+                }, 'Копировать'),
+                h('button', {
+                  type: 'button',
+                  onClick: () => {
+                    fetch('http://127.0.0.1:' + PORT + '/transcribe/reveal', {
+                      method: 'POST', headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ path: (job.result && job.result.saved) || '' }),
+                    }).catch(() => {})
+                  },
+                  style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #dcdcd8',
+                    background: '#f4f4f2', cursor: 'pointer', fontSize: 12 },
+                }, 'Открыть папку')))
           : null,
 
         h('div', { style: { marginTop: 10, fontSize: 10.5, color: '#8b93a1', lineHeight: 1.4 } },

@@ -727,6 +727,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         "emb_model": os.path.join(DIARIZATION_DIR, "nemo_en_titanet_small.onnx"),
         "ffmpeg": find_ffmpeg(),
         "threads": 2,
+        "output_dir": os.path.join(BASE_DIR, "..", "transcripts"),
     })
 
     @app.post("/transcribe/upload")
@@ -747,6 +748,33 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         job = jobs.submit(path, original_name=name or os.path.basename(path),
                           speakers=speakers, names=names_list, remove_after=True)
         return {"ok": True, "job": job}
+
+    @app.get("/transcribe/list")
+    async def transcribe_list():
+        folder = os.path.join(BASE_DIR, "..", "transcripts")
+        items = []
+        if os.path.isdir(folder):
+            for name in sorted(os.listdir(folder), reverse=True):
+                full = os.path.join(folder, name)
+                if not os.path.isfile(full) or not name.lower().endswith(".txt"):
+                    continue
+                items.append({"name": name, "path": os.path.abspath(full),
+                              "size": os.path.getsize(full),
+                              "modified": os.path.getmtime(full)})
+        return {"folder": os.path.abspath(folder), "items": items[:50]}
+
+    @app.post("/transcribe/reveal")
+    async def transcribe_reveal(payload: dict):
+        path = str(payload.get("path") or "")
+        folder = os.path.dirname(os.path.abspath(path)) if path else os.path.join(BASE_DIR, "..", "transcripts")
+        if not os.path.isdir(folder):
+            return JSONResponse({"error": "папка не найдена"}, status_code=404)
+        try:
+            if hasattr(os, "startfile"):
+                os.startfile(folder)
+            return {"ok": True, "folder": os.path.abspath(folder)}
+        except Exception as exc:
+            return JSONResponse({"error": str(exc)}, status_code=500)
 
     @app.get("/transcribe/status")
     async def transcribe_status(id: str):
