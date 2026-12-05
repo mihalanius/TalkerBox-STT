@@ -1527,29 +1527,38 @@ window.__ModuleLoader__.load({
                   style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #dcdcd8',
                     background: '#f4f4f2', cursor: 'pointer', fontSize: 12 },
                 }, 'Открыть папку'),
-                job.result.media
-                  ? h('button', {
-                      type: 'button',
-                      onClick: () => {
-                        fetch('http://127.0.0.1:' + PORT + '/transcribe/save-media', {
-                          method: 'POST', headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ path: job.result.media, name: job.result.media_name, mp3: true }),
-                        }).then(response => response.json())
-                          .then(data => {
-                            if (data && data.ok) notify(actions, 'info', 'сохранено: ' + data.saved)
-                            else if (data && data.cancelled) return
-                            else notify(actions, 'error', 'не сохранено: ' + ((data && data.error) || ''))
-                          })
-                          .catch(() => {})
-                      },
-                      style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #2e8b75',
-                        background: '#2e8b75', color: '#fff', cursor: 'pointer', fontSize: 12 },
-                    }, 'Сохранить в MP3')
-                  : null))
+                ))
           : null,
 
-        h('div', { style: { marginTop: 10, fontSize: 10.5, color: '#8b93a1', textAlign: 'right' } },
-          'TalkerBox STT · v1.0.0')
+        h('div', { style: { marginTop: 10, display: 'flex', alignItems: 'center',
+                            justifyContent: 'space-between', gap: 8 } },
+          h('span', { style: { fontSize: 10.5, color: '#8b93a1' } }, 'TalkerBox STT · v1.0.0'),
+          h('button', {
+            type: 'button',
+            className: 'talker-tb-btn',
+            disabled: !(job && job.result && job.result.media),
+            title: job && job.result && job.result.media
+              ? 'Сохранить звук в MP3'
+              : 'Доступно после распознавания по ссылке',
+            onClick: () => {
+              if (!(job && job.result && job.result.media)) return
+              fetch('http://127.0.0.1:' + PORT + '/transcribe/save-media', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: job.result.media, name: job.result.media_name, mp3: true }),
+              }).then(response => response.json())
+                .then(data => {
+                  if (data && data.ok) notify(actions, 'info', 'сохранено: ' + data.saved)
+                  else if (data && data.cancelled) return
+                  else notify(actions, 'error', 'не сохранено: ' + ((data && data.error) || ''))
+                })
+                .catch(() => {})
+            },
+            style: { height: 26, padding: '0 10px', borderRadius: 7, fontSize: 11.5,
+              border: '1px solid ' + (job && job.result && job.result.media ? '#2e8b75' : '#dcdcd8'),
+              background: job && job.result && job.result.media ? '#2e8b75' : '#eef0ec',
+              color: job && job.result && job.result.media ? '#fff' : '#9aa3ad',
+              cursor: job && job.result && job.result.media ? 'pointer' : 'default' },
+          }, 'Сохранить в MP3'))
       )
 
       const panelNode = createPortal ? createPortal(panel, document.body) : panel
