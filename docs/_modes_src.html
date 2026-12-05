@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TalkerBox STT — режимы работы и горячие клавиши</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  :root {
+    --green: #2e8b75;
+    --green-dark: #1f5f50;
+    --ink: #1f2430;
+    --muted: #6b7280;
+    --line: #e3e6ee;
+    --pink: #ffc2dc;
+    --blue: #b9d4ff;
+    --mint: #a6e8a6;
+    --red: #e0524f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink);
+         font: 15.5px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .page { max-width: 700px; margin: 0 auto; padding: 26px 10px 40px; }
+  .kicker { color: var(--green); font-size: 12.5px; font-weight: 700; letter-spacing: .8px;
+            text-transform: uppercase; margin-bottom: 10px; }
+  h1 { font-size: 31px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -.4px; }
+  .lead { font-size: 18px; line-height: 1.5; color: #3d4450; margin: 0 0 16px; }
+  .meta { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px;
+          border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 22px; }
+  .meta img { width: 30px; height: 30px; border-radius: 7px; }
+  h2 { font-size: 23px; margin: 30px 0 10px; letter-spacing: -.2px; }
+  h3 { font-size: 17.5px; margin: 20px 0 6px; }
+  p { margin: 9px 0; }
+  ul, ol { margin: 9px 0 9px 22px; padding: 0; }
+  li { margin: 5px 0; }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13.5px;
+         background: #f3f5f3; border: 1px solid #e6e9e4; border-radius: 5px; padding: 1px 5px; }
+  kbd { font-family: "Segoe UI", system-ui, sans-serif; font-size: 13.5px; font-weight: 600;
+        background: #fff; border: 1px solid #cfd4dd; border-bottom-width: 2px; border-radius: 6px;
+        padding: 1px 7px; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14.5px; break-inside: avoid; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f8faf7; font-weight: 600; }
+  .mode { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 16px 0; break-inside: avoid; }
+  .mode.normal { border-left: 5px solid var(--green); background: #f8fcfa; }
+  .mode.express { border-left: 5px solid #c2537f; background: #fdf7fa; }
+  .mode h3 { margin-top: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+          font-size: 12.5px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .dot.grey { background: #9aa3af; }
+  .dot.red { background: var(--red); }
+  .dot.green { background: var(--green); }
+  .note { border-left: 4px solid var(--green); background: #f2f9f6; padding: 11px 15px;
+          border-radius: 0 10px 10px 0; margin: 14px 0; break-inside: avoid; }
+  .warn { border-left: 4px solid #d9a300; background: #fff8e6; padding: 11px 15px;
+          border-radius: 0 10px 10px 0; margin: 14px 0; break-inside: avoid; }
+  .steps { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+  .step { flex: 1 1 150px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+  .step b { display: block; font-size: 12px; color: var(--green); letter-spacing: .5px; margin-bottom: 4px; }
+  .card-summary { background: #f7faf8; border: 1px solid #dcebe4; border-radius: 14px; padding: 16px 18px; margin: 20px 0; }
+  .card-summary h2 { margin-top: 0; }
+  .small { color: var(--muted); font-size: 13px; }
+  figure { margin: 16px 0; break-inside: avoid; }
+  figcaption { color: var(--muted); font-size: 13px; text-align: center; margin-top: 6px; }
+  footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 30px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="kicker">Руководство · режимы и клавиши · версия 1.1</div>
+  <h1>Режимы работы TalkerBox STT</h1>
+  <p class="lead">Два способа диктовать: с проверкой текста и экспресс — сразу в чат.
+     Управление мышью и клавиатурой, без лишних кнопок и настроек.</p>
+
+  <div class="meta">
+    <img src="{{LOGO}}" alt="TalkerBox">
+    <span>TalkerBox STT · плагин для DeepSeek Harness</span>
+  </div>
+
+  <h2>Коротко</h2>
+
+  <div class="steps">
+    <div class="step"><b>ОБЫЧНЫЙ</b><kbd>Space</kbd> → говорите → <kbd>Space</kbd> → проверили,
+      поправили → <kbd>Enter</kbd>.</div>
+    <div class="step"><b>ЭКСПРЕСС</b><kbd>Space</kbd> → говорите → <kbd>Enter</kbd> — текст
+      сразу уходит в чат.</div>
+    <div class="step"><b>МЫШЬЮ</b>Кнопка 🎤 — начать/остановить; стрелка отправки — отправить
+      и остановить.</div>
+  </div>
+
+  <div class="note">
+    <b>Главное:</b> обе схемы работают одновременно. Остановились проверить — Space или клик;
+    уверены в тексте — Enter или стрелка отправки. Никаких переключений режимов нет.
+  </div>
+
+  <h2>Обычный режим: продиктовал — проверил — отправил</h2>
+
+  <div class="mode normal">
+    <h3>Как это выглядит</h3>
+    <ol>
+      <li><kbd>Space</kbd> на пустом поле — начинается запись, рядом тикает секундомер.</li>
+      <li>Говорите. Текст появляется в поле по мере речи.</li>
+      <li><kbd>Space</kbd> — запись останавливается, текст остаётся.</li>
+      <li>Правите мышкой или клавиатурой: удаляете, дописываете, меняете слова.
+        <b>Правка запись не запускает и не обрывает.</b></li>
+      <li><kbd>Enter</kbd> (или стрелка отправки) — сообщение уходит.</li>
+    </ol>
+    <p class="small">Пока идёт запись, кнопка микрофона зелёная; в покое — серая.</p>
+  </div>
+
+  <h3>Продолжить диктовку после правки — двойной Space</h3>
+
+  <p>После остановки в поле остаётся текст, поэтому одиночный <kbd>Space</kbd> снова печатает
+     обычный пробел. Чтобы продолжить диктовать, не трогая мышь, нажмите <kbd>Space</kbd>
+     <b>дважды подряд</b> (в пределах трети секунды).</p>
+
+  <ul>
+    <li>двойной Space запускает запись заново и не вставляет второй пробел;</li>
+    <li>остановка — как обычно, один Space;</li>
+    <li>если случайно напечатали два пробела подряд, просто начнётся диктовка — остановите
+      её тем же Space.</li>
+  </ul>
+
+  <h2>Экспресс-режим: сразу в чат</h2>
+
+  <div class="mode express">
+    <h3>Когда править нечего</h3>
+    <ol>
+      <li><kbd>Space</kbd> — говорите.</li>
+      <li>Видите, что текст распознан верно — нажимаете <kbd>Enter</kbd>.</li>
+      <li>Запись останавливается, последние слова дописываются, сообщение <b>сразу уходит в чат</b>.</li>
+    </ol>
+    <p>То же самое мышью: во время записи нажмите стрелку отправки в композере — сообщение
+       уйдёт, а диктовка погаснет сама, без дополнительного клика по микрофону.</p>
+  </div>
+
+  <div class="warn">
+    <b>Не останавливайте запись перед отправкой.</b> Если сначала нажать Space, а потом Enter —
+    это уже обычный режим: сначала остановка, потом отправка. Экспресс — это Enter <i>во время</i>
+    записи.
+  </div>
+
+  <h2>Все клавиши и мышь</h2>
+
+  <table>
+    <thead><tr><th>Действие</th><th>Результат</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Space</kbd> на пустом поле</td><td>начать диктовку</td></tr>
+      <tr><td><kbd>Space</kbd> во время записи</td><td>остановить (текст остаётся для правки)</td></tr>
+      <tr><td><b>Двойной</b> <kbd>Space</kbd> (в поле есть текст)</td><td>снова начать диктовку</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd> / <kbd>Alt</kbd>+<kbd>Space</kbd></td><td>начать при любом содержимом поля</td></tr>
+      <tr><td><kbd>Enter</kbd> во время записи</td><td><b>экспресс</b>: остановить и сразу отправить</td></tr>
+      <tr><td><kbd>Enter</kbd> после остановки</td><td>обычная отправка сообщения</td></tr>
+      <tr><td><kbd>Escape</kbd></td><td>стереть надиктованное и начать заново</td></tr>
+      <tr><td>Клик по 🎤</td><td>начать / остановить диктовку</td></tr>
+      <tr><td>Стрелка отправки во время записи</td><td>отправить и остановить диктовку</td></tr>
+      <tr><td>Правый клик по 🎤 (слово выделено)</td><td>добавить слово в словарь</td></tr>
+      <tr><td>Список рядом с 🎤</td><td>выбрать микрофон; выбор сохраняется</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Что показывает кнопка микрофона</h2>
+
+  <div class="chips">
+    <span class="chip"><span class="dot grey"></span> серая — покой</span>
+    <span class="chip"><span class="dot red"></span> красная, пульсирует — модель прогревается</span>
+    <span class="chip"><span class="dot green"></span> зелёная — можно говорить</span>
+  </div>
+
+  <p>Красный цвет видно не всегда: если модель уже загружена (после предыдущей диктовки она
+     живёт 10 минут), кнопка становится зелёной мгновенно. Красная пульсация появляется при
+     холодном старте — после перезапуска плагина или долгой паузы. Даже если начать говорить
+     в этот момент, первые слова не потеряются: звук копится в буфере и распознаётся, когда
+     модель готова.</p>
+
+  <p>Если навести мышь на кнопку заранее, модель начнёт грузиться, и к моменту нажатия
+     прогрева уже не будет.</p>
+
+  <h2>Рядом: смайлики и поиск</h2>
+
+  <p>В той же строке ввода живут ещё две кнопки — они не мешают диктовке и работают отдельно.</p>
+
+  <h3>Смайлики — кнопка 😊</h3>
+
+  <p>Стоит справа от микрофона. Открывает панель смайликов:</p>
+
+  <ul>
+    <li><b>группы:</b> лица, жесты, сердечки, техника;</li>
+    <li><b>поиск по названию</b> — по-русски и по-английски: «огонь», «heart», «cat»;</li>
+    <li><b>«Недавние»</b> — то, что вставляли последним;</li>
+    <li>клик по смайлику вставляет его в поле ввода <b>в позицию курсора</b>;</li>
+    <li>если редактор не принял вставку — смайлик окажется в буфере обмена,
+      вставьте его <kbd>Ctrl</kbd>+<kbd>V</kbd>.</li>
+  </ul>
+
+  <p>Порядок удобный: продиктовали, остановили запись, поставили курсор, вставили смайлик,
+     отправили. Во время записи лучше не вставлять — курсор «уезжает» вместе с текстом.</p>
+
+  <h3>Поиск — кнопка 🔍</h3>
+
+  <p>Справа от смайлика. Открывает панель поиска прямо над строкой ввода и не закрывает чат.</p>
+
+  <ul>
+    <li><b>повторный клик</b> по лупе закрывает панель, крестик и <kbd>Escape</kbd> — тоже;</li>
+    <li><kbd>Ctrl</kbd>+<kbd>F</kbd> открывает панель и ставит курсор в поле поиска;</li>
+    <li>поле узкое — для одного слова: «таймер», «Space», «URL»;</li>
+    <li>счётчик показывает <b>«1 / N»</b> — сколько нашлось;</li>
+    <li><kbd>Enter</kbd> — следующее совпадение, <kbd>Shift</kbd>+<kbd>Enter</kbd> — предыдущее,
+      стрелки ↑ ↓ на панели делают то же;</li>
+    <li>совпадения подсвечиваются жёлтым, текущее — оранжевым.</li>
+  </ul>
+
+  <div class="note">
+    Поиск идёт по <b>видимому</b> тексту беседы. То, что ещё не подгружено (старые сообщения
+    выше по прокрутке), в подсчёт не входит — прокрутите и повторите поиск.
+  </div>
+
+  <h2>Микрофон</h2>
+
+  <p>Список рядом с кнопкой показывает входные устройства. Каждому — свой цвет и метка:
+     🩷 USB-микрофон, 🔵 Realtek, 🟢 цифровой интерфейс, остальным — палитра без повторов.</p>
+
+  <ul>
+    <li>выбор сохраняется сразу, перезапуск не нужен;</li>
+    <li>выбранный микрофон используется всегда, независимо от того, что Windows назначила
+      по умолчанию;</li>
+    <li><b>оранжевая рамка</b> — предупреждение: Windows переключила устройство или
+      сохранённый микрофон недоступен (в подсказке написано, какой используется).</li>
+  </ul>
+
+  <h3>Как выбрать микрофон «на постоянку»</h3>
+
+  <ol>
+    <li>Нажмите список рядом с 🎤 — откроется перечень входных устройств.</li>
+    <li>Выберите своё (например, <b>🩷 USB Audio Device</b>).</li>
+    <li>Всё. Выбор записан в <code>server/mic.json</code> <b>по имени устройства</b> и применяется
+      сразу — перезапуск DSH не нужен.</li>
+  </ol>
+
+  <p>Дальше можно переключать в Windows что угодно, подключать наушники, менять «устройство
+     по умолчанию» — плагин всё равно будет писать с выбранного микрофона. Именно поэтому
+     в списке есть цвета и метки: если микрофон подсветился другим цветом, значит, он сменился,
+     и это видно сразу.</p>
+
+  <div class="warn">
+    <b>Если появилась оранжевая рамка</b> — сохранённое устройство отключили, переименовали
+    или оно занято. Наведите мышь на список: в подсказке написано, какой микрофон используется
+    вместо него. Выберите нужный в списке заново — выбор снова станет постоянным.
+  </div>
+
+  <p>Резервный способ на случай, если список в интерфейсе недоступен: откройте в браузере
+     <code>http://127.0.0.1:8770/</code> — там тот же перечень и кнопка «Сохранить».</p>
+
+  <p class="small">Файл <code>mic.json</code> лежит в папке плагина и переживает перезапуски
+     DSH и обновления плагина. Только при установке «с нуля» микрофон придётся выбрать заново —
+     это одна настройка на всё время.</p>
+
+  <h2>Словарь</h2>
+
+  <p>Если модель слышит слово неверно: выделите его в поле (или в отправленном сообщении),
+     нажмите <b>правую кнопку мыши на 🎤</b> — откроется диалог «как поняла модель / как писать
+     правильно». Ввели правильное — правило сразу работает.</p>
+
+  <p>Правила хранятся в <code>vocabularies/Словарь.txt</code>, перечитываются на лету.
+     Разрешены маски: <code>Time Web - ~тайм*</code>.</p>
+
+  <h2>Если что-то не так</h2>
+
+  <table>
+    <thead><tr><th>Симптом</th><th>Что проверить</th></tr></thead>
+    <tbody>
+      <tr><td>Enter отправил, но микрофон зелёный</td><td>Сообщение уже ушло — это экспресс; кнопка погаснет сама через мгновение.</td></tr>
+      <tr><td>Space печатает пробелы вместо запуска</td><td>В поле есть текст — нужен двойной Space или середина поля пустая.</td></tr>
+      <tr><td>Диктовка не остановилась при отправке</td><td>Отправка была до обновления окна — нажмите <kbd>Ctrl</kbd>+<kbd>R</kbd>.</td></tr>
+      <tr><td>Красный не появляется вовсе</td><td>Модель тёплая — это нормально.</td></tr>
+      <tr><td>Кнопки нет</td><td>Плагин выключен или окно не обновлено: <kbd>Ctrl</kbd>+<kbd>R</kbd>.</td></tr>
+      <tr><td>Текст не появляется</td><td>Проверьте цвет списка микрофонов и уровень в Windows.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="card-summary">
+    <h2>Шпаргалка</h2>
+    <table>
+      <tbody>
+        <tr><td><kbd>Space</kbd></td><td>старт на пустом поле · стоп во время записи</td></tr>
+        <tr><td><kbd>Space</kbd><kbd>Space</kbd></td><td>продолжить диктовку после правки</td></tr>
+        <tr><td><kbd>Enter</kbd> в записи</td><td>стоп + отправка (экспресс)</td></tr>
+        <tr><td><kbd>Enter</kbd> после</td><td>отправить</td></tr>
+        <tr><td><kbd>Escape</kbd></td><td>стереть и начать заново</td></tr>
+        <tr><td>🎤 + правый клик</td><td>слово в словарь</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    TalkerBox STT · локальное распознавание речи (GigaAM-v4 ONNX int8) · DeepSeek Harness ·
+    декабрь 2026
+  </footer>
+
+</div>
+</body>
+</html>

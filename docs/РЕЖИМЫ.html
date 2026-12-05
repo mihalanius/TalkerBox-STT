@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TalkerBox STT — режимы работы и горячие клавиши</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  :root {
+    --green: #2e8b75;
+    --green-dark: #1f5f50;
+    --ink: #1f2430;
+    --muted: #6b7280;
+    --line: #e3e6ee;
+    --pink: #ffc2dc;
+    --blue: #b9d4ff;
+    --mint: #a6e8a6;
+    --red: #e0524f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink);
+         font: 15.5px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .page { max-width: 700px; margin: 0 auto; padding: 26px 10px 40px; }
+  .kicker { color: var(--green); font-size: 12.5px; font-weight: 700; letter-spacing: .8px;
+            text-transform: uppercase; margin-bottom: 10px; }
+  h1 { font-size: 31px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -.4px; }
+  .lead { font-size: 18px; line-height: 1.5; color: #3d4450; margin: 0 0 16px; }
+  .meta { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px;
+          border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 22px; }
+  .meta img { width: 30px; height: 30px; border-radius: 7px; }
+  h2 { font-size: 23px; margin: 30px 0 10px; letter-spacing: -.2px; }
+  h3 { font-size: 17.5px; margin: 20px 0 6px; }
+  p { margin: 9px 0; }
+  ul, ol { margin: 9px 0 9px 22px; padding: 0; }
+  li { margin: 5px 0; }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13.5px;
+         background: #f3f5f3; border: 1px solid #e6e9e4; border-radius: 5px; padding: 1px 5px; }
+  kbd { font-family: "Segoe UI", system-ui, sans-serif; font-size: 13.5px; font-weight: 600;
+        background: #fff; border: 1px solid #cfd4dd; border-bottom-width: 2px; border-radius: 6px;
+        padding: 1px 7px; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14.5px; break-inside: avoid; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f8faf7; font-weight: 600; }
+  .mode { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 16px 0; break-inside: avoid; }
+  .mode.normal { border-left: 5px solid var(--green); background: #f8fcfa; }
+  .mode.express { border-left: 5px solid #c2537f; background: #fdf7fa; }
+  .mode h3 { margin-top: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+          font-size: 12.5px; border: 1px solid var(--line); background: #fff; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .dot.grey { background: #9aa3af; }
+  .dot.red { background: var(--red); }
+  .dot.green { background: var(--green); }
+  .note { border-left: 4px solid var(--green); background: #f2f9f6; padding: 11px 15px;
+          border-radius: 0 10px 10px 0; margin: 14px 0; break-inside: avoid; }
+  .warn { border-left: 4px solid #d9a300; background: #fff8e6; padding: 11px 15px;
+          border-radius: 0 10px 10px 0; margin: 14px 0; break-inside: avoid; }
+  .steps { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+  .step { flex: 1 1 150px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+  .step b { display: block; font-size: 12px; color: var(--green); letter-spacing: .5px; margin-bottom: 4px; }
+  .card-summary { background: #f7faf8; border: 1px solid #dcebe4; border-radius: 14px; padding: 16px 18px; margin: 20px 0; }
+  .card-summary h2 { margin-top: 0; }
+  .small { color: var(--muted); font-size: 13px; }
+  figure { margin: 16px 0; break-inside: avoid; }
+  figcaption { color: var(--muted); font-size: 13px; text-align: center; margin-top: 6px; }
+  footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 30px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="kicker">Руководство · режимы и клавиши · версия 1.1</div>
+  <h1>Режимы работы TalkerBox STT</h1>
+  <p class="lead">Два способа диктовать: с проверкой текста и экспресс — сразу в чат.
+     Управление мышью и клавиатурой, без лишних кнопок и настроек.</p>
+
+  <div class="meta">
+    <img src="data:image/png;base64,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" alt="TalkerBox">
+    <span>TalkerBox STT · плагин для DeepSeek Harness</span>
+  </div>
+
+  <h2>Коротко</h2>
+
+  <div class="steps">
+    <div class="step"><b>ОБЫЧНЫЙ</b><kbd>Space</kbd> → говорите → <kbd>Space</kbd> → проверили,
+      поправили → <kbd>Enter</kbd>.</div>
+    <div class="step"><b>ЭКСПРЕСС</b><kbd>Space</kbd> → говорите → <kbd>Enter</kbd> — текст
+      сразу уходит в чат.</div>
+    <div class="step"><b>МЫШЬЮ</b>Кнопка 🎤 — начать/остановить; стрелка отправки — отправить
+      и остановить.</div>
+  </div>
+
+  <div class="note">
+    <b>Главное:</b> обе схемы работают одновременно. Остановились проверить — Space или клик;
+    уверены в тексте — Enter или стрелка отправки. Никаких переключений режимов нет.
+  </div>
+
+  <h2>Обычный режим: продиктовал — проверил — отправил</h2>
+
+  <div class="mode normal">
+    <h3>Как это выглядит</h3>
+    <ol>
+      <li><kbd>Space</kbd> на пустом поле — начинается запись, рядом тикает секундомер.</li>
+      <li>Говорите. Текст появляется в поле по мере речи.</li>
+      <li><kbd>Space</kbd> — запись останавливается, текст остаётся.</li>
+      <li>Правите мышкой или клавиатурой: удаляете, дописываете, меняете слова.
+        <b>Правка запись не запускает и не обрывает.</b></li>
+      <li><kbd>Enter</kbd> (или стрелка отправки) — сообщение уходит.</li>
+    </ol>
+    <p class="small">Пока идёт запись, кнопка микрофона зелёная; в покое — серая.</p>
+  </div>
+
+  <h3>Продолжить диктовку после правки — двойной Space</h3>
+
+  <p>После остановки в поле остаётся текст, поэтому одиночный <kbd>Space</kbd> снова печатает
+     обычный пробел. Чтобы продолжить диктовать, не трогая мышь, нажмите <kbd>Space</kbd>
+     <b>дважды подряд</b> (в пределах трети секунды).</p>
+
+  <ul>
+    <li>двойной Space запускает запись заново и не вставляет второй пробел;</li>
+    <li>остановка — как обычно, один Space;</li>
+    <li>если случайно напечатали два пробела подряд, просто начнётся диктовка — остановите
+      её тем же Space.</li>
+  </ul>
+
+  <h2>Экспресс-режим: сразу в чат</h2>
+
+  <div class="mode express">
+    <h3>Когда править нечего</h3>
+    <ol>
+      <li><kbd>Space</kbd> — говорите.</li>
+      <li>Видите, что текст распознан верно — нажимаете <kbd>Enter</kbd>.</li>
+      <li>Запись останавливается, последние слова дописываются, сообщение <b>сразу уходит в чат</b>.</li>
+    </ol>
+    <p>То же самое мышью: во время записи нажмите стрелку отправки в композере — сообщение
+       уйдёт, а диктовка погаснет сама, без дополнительного клика по микрофону.</p>
+  </div>
+
+  <div class="warn">
+    <b>Не останавливайте запись перед отправкой.</b> Если сначала нажать Space, а потом Enter —
+    это уже обычный режим: сначала остановка, потом отправка. Экспресс — это Enter <i>во время</i>
+    записи.
+  </div>
+
+  <h2>Все клавиши и мышь</h2>
+
+  <table>
+    <thead><tr><th>Действие</th><th>Результат</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>Space</kbd> на пустом поле</td><td>начать диктовку</td></tr>
+      <tr><td><kbd>Space</kbd> во время записи</td><td>остановить (текст остаётся для правки)</td></tr>
+      <tr><td><b>Двойной</b> <kbd>Space</kbd> (в поле есть текст)</td><td>снова начать диктовку</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd> / <kbd>Alt</kbd>+<kbd>Space</kbd></td><td>начать при любом содержимом поля</td></tr>
+      <tr><td><kbd>Enter</kbd> во время записи</td><td><b>экспресс</b>: остановить и сразу отправить</td></tr>
+      <tr><td><kbd>Enter</kbd> после остановки</td><td>обычная отправка сообщения</td></tr>
+      <tr><td><kbd>Escape</kbd></td><td>стереть надиктованное и начать заново</td></tr>
+      <tr><td>Клик по 🎤</td><td>начать / остановить диктовку</td></tr>
+      <tr><td>Стрелка отправки во время записи</td><td>отправить и остановить диктовку</td></tr>
+      <tr><td>Правый клик по 🎤 (слово выделено)</td><td>добавить слово в словарь</td></tr>
+      <tr><td>Список рядом с 🎤</td><td>выбрать микрофон; выбор сохраняется</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Что показывает кнопка микрофона</h2>
+
+  <div class="chips">
+    <span class="chip"><span class="dot grey"></span> серая — покой</span>
+    <span class="chip"><span class="dot red"></span> красная, пульсирует — модель прогревается</span>
+    <span class="chip"><span class="dot green"></span> зелёная — можно говорить</span>
+  </div>
+
+  <p>Красный цвет видно не всегда: если модель уже загружена (после предыдущей диктовки она
+     живёт 10 минут), кнопка становится зелёной мгновенно. Красная пульсация появляется при
+     холодном старте — после перезапуска плагина или долгой паузы. Даже если начать говорить
+     в этот момент, первые слова не потеряются: звук копится в буфере и распознаётся, когда
+     модель готова.</p>
+
+  <p>Если навести мышь на кнопку заранее, модель начнёт грузиться, и к моменту нажатия
+     прогрева уже не будет.</p>
+
+  <h2>Рядом: смайлики и поиск</h2>
+
+  <p>В той же строке ввода живут ещё две кнопки — они не мешают диктовке и работают отдельно.</p>
+
+  <h3>Смайлики — кнопка 😊</h3>
+
+  <p>Стоит справа от микрофона. Открывает панель смайликов:</p>
+
+  <ul>
+    <li><b>группы:</b> лица, жесты, сердечки, техника;</li>
+    <li><b>поиск по названию</b> — по-русски и по-английски: «огонь», «heart», «cat»;</li>
+    <li><b>«Недавние»</b> — то, что вставляли последним;</li>
+    <li>клик по смайлику вставляет его в поле ввода <b>в позицию курсора</b>;</li>
+    <li>если редактор не принял вставку — смайлик окажется в буфере обмена,
+      вставьте его <kbd>Ctrl</kbd>+<kbd>V</kbd>.</li>
+  </ul>
+
+  <p>Порядок удобный: продиктовали, остановили запись, поставили курсор, вставили смайлик,
+     отправили. Во время записи лучше не вставлять — курсор «уезжает» вместе с текстом.</p>
+
+  <h3>Поиск — кнопка 🔍</h3>
+
+  <p>Справа от смайлика. Открывает панель поиска прямо над строкой ввода и не закрывает чат.</p>
+
+  <ul>
+    <li><b>повторный клик</b> по лупе закрывает панель, крестик и <kbd>Escape</kbd> — тоже;</li>
+    <li><kbd>Ctrl</kbd>+<kbd>F</kbd> открывает панель и ставит курсор в поле поиска;</li>
+    <li>поле узкое — для одного слова: «таймер», «Space», «URL»;</li>
+    <li>счётчик показывает <b>«1 / N»</b> — сколько нашлось;</li>
+    <li><kbd>Enter</kbd> — следующее совпадение, <kbd>Shift</kbd>+<kbd>Enter</kbd> — предыдущее,
+      стрелки ↑ ↓ на панели делают то же;</li>
+    <li>совпадения подсвечиваются жёлтым, текущее — оранжевым.</li>
+  </ul>
+
+  <div class="note">
+    Поиск идёт по <b>видимому</b> тексту беседы. То, что ещё не подгружено (старые сообщения
+    выше по прокрутке), в подсчёт не входит — прокрутите и повторите поиск.
+  </div>
+
+  <h2>Микрофон</h2>
+
+  <p>Список рядом с кнопкой показывает входные устройства. Каждому — свой цвет и метка:
+     🩷 USB-микрофон, 🔵 Realtek, 🟢 цифровой интерфейс, остальным — палитра без повторов.</p>
+
+  <ul>
+    <li>выбор сохраняется сразу, перезапуск не нужен;</li>
+    <li>выбранный микрофон используется всегда, независимо от того, что Windows назначила
+      по умолчанию;</li>
+    <li><b>оранжевая рамка</b> — предупреждение: Windows переключила устройство или
+      сохранённый микрофон недоступен (в подсказке написано, какой используется).</li>
+  </ul>
+
+  <h3>Как выбрать микрофон «на постоянку»</h3>
+
+  <ol>
+    <li>Нажмите список рядом с 🎤 — откроется перечень входных устройств.</li>
+    <li>Выберите своё (например, <b>🩷 USB Audio Device</b>).</li>
+    <li>Всё. Выбор записан в <code>server/mic.json</code> <b>по имени устройства</b> и применяется
+      сразу — перезапуск DSH не нужен.</li>
+  </ol>
+
+  <p>Дальше можно переключать в Windows что угодно, подключать наушники, менять «устройство
+     по умолчанию» — плагин всё равно будет писать с выбранного микрофона. Именно поэтому
+     в списке есть цвета и метки: если микрофон подсветился другим цветом, значит, он сменился,
+     и это видно сразу.</p>
+
+  <div class="warn">
+    <b>Если появилась оранжевая рамка</b> — сохранённое устройство отключили, переименовали
+    или оно занято. Наведите мышь на список: в подсказке написано, какой микрофон используется
+    вместо него. Выберите нужный в списке заново — выбор снова станет постоянным.
+  </div>
+
+  <p>Резервный способ на случай, если список в интерфейсе недоступен: откройте в браузере
+     <code>http://127.0.0.1:8770/</code> — там тот же перечень и кнопка «Сохранить».</p>
+
+  <p class="small">Файл <code>mic.json</code> лежит в папке плагина и переживает перезапуски
+     DSH и обновления плагина. Только при установке «с нуля» микрофон придётся выбрать заново —
+     это одна настройка на всё время.</p>
+
+  <h2>Словарь</h2>
+
+  <p>Если модель слышит слово неверно: выделите его в поле (или в отправленном сообщении),
+     нажмите <b>правую кнопку мыши на 🎤</b> — откроется диалог «как поняла модель / как писать
+     правильно». Ввели правильное — правило сразу работает.</p>
+
+  <p>Правила хранятся в <code>vocabularies/Словарь.txt</code>, перечитываются на лету.
+     Разрешены маски: <code>Time Web - ~тайм*</code>.</p>
+
+  <h2>Если что-то не так</h2>
+
+  <table>
+    <thead><tr><th>Симптом</th><th>Что проверить</th></tr></thead>
+    <tbody>
+      <tr><td>Enter отправил, но микрофон зелёный</td><td>Сообщение уже ушло — это экспресс; кнопка погаснет сама через мгновение.</td></tr>
+      <tr><td>Space печатает пробелы вместо запуска</td><td>В поле есть текст — нужен двойной Space или середина поля пустая.</td></tr>
+      <tr><td>Диктовка не остановилась при отправке</td><td>Отправка была до обновления окна — нажмите <kbd>Ctrl</kbd>+<kbd>R</kbd>.</td></tr>
+      <tr><td>Красный не появляется вовсе</td><td>Модель тёплая — это нормально.</td></tr>
+      <tr><td>Кнопки нет</td><td>Плагин выключен или окно не обновлено: <kbd>Ctrl</kbd>+<kbd>R</kbd>.</td></tr>
+      <tr><td>Текст не появляется</td><td>Проверьте цвет списка микрофонов и уровень в Windows.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="card-summary">
+    <h2>Шпаргалка</h2>
+    <table>
+      <tbody>
+        <tr><td><kbd>Space</kbd></td><td>старт на пустом поле · стоп во время записи</td></tr>
+        <tr><td><kbd>Space</kbd><kbd>Space</kbd></td><td>продолжить диктовку после правки</td></tr>
+        <tr><td><kbd>Enter</kbd> в записи</td><td>стоп + отправка (экспресс)</td></tr>
+        <tr><td><kbd>Enter</kbd> после</td><td>отправить</td></tr>
+        <tr><td><kbd>Escape</kbd></td><td>стереть и начать заново</td></tr>
+        <tr><td>🎤 + правый клик</td><td>слово в словарь</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    TalkerBox STT · локальное распознавание речи (GigaAM-v4 ONNX int8) · DeepSeek Harness ·
+    декабрь 2026
+  </footer>
+
+</div>
+</body>
+</html>
