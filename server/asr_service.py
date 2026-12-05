@@ -46,6 +46,7 @@ from vocab import Dictionary               # noqa: E402
 
 MIC_FILE = os.path.join(BASE_DIR, "mic.json")
 MIC_STATE = {"device": None}          # текущее выбранное устройство (индекс или имя)
+RECORDING = {"on": False}             # идёт ли диктовка (для выгрузки модели)
 MIC_STORED = {"name": None}           # имя из mic.json — что выбрал пользователь
 MIC_LOCK = threading.Lock()
 
@@ -269,6 +270,32 @@ class EngineHolder:
 
     def touch(self):
         self.last_used = time.monotonic()
+
+    def release(self, reason="manual"):
+        """Выгружает модель, чтобы освободить память (например, на время расшифровки)."""
+        with STATE_LOCK:
+            if self.engine is None:
+                return False
+            self.engine = None
+        gc.collect()
+        # Windows держит страницы в рабочем наборе даже после освобождения —
+        # просим систему забрать их, чтобы диспетчер задач показал реальную цифру.
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            psapi = ctypes.WinDLL("psapi", use_last_error=True)
+            kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+            psapi.EmptyWorkingSet.restype = wintypes.BOOL
+            handle = kernel32.GetCurrentProcess()
+            if not psapi.EmptyWorkingSet(handle):
+                kernel32.SetProcessWorkingSetSize(handle, wintypes.SIZE_T(-1), wintypes.SIZE_T(-1))
+        except Exception:
+            pass
+        print("ENGINE_UNLOAD %s" % reason, flush=True)
+        return True
 
     def idle_loop(self, stop_event):
         while not stop_event.wait(30):
@@ -676,6 +703,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                         print("FEED_ERROR %s" % exc, flush=True)
                         await send({"type": "error", "text": "распознавание: %s" % exc})
                         state["recording"] = False
+                        RECORDING["on"] = False
                         return
                     packets += 1
                     audio_seconds += item.size / float(SAMPLE_RATE)
@@ -711,6 +739,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                         await send({"type": "error", "text": "микрофон: %s" % exc})
                         continue
                     state["recording"] = True
+                    RECORDING["on"] = True
                     pump_task = asyncio.create_task(pump())
                     if holder.loaded:
                         try:
@@ -729,6 +758,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                         await send({"type": "final", "text": ""})
                         continue
                     state["recording"] = False
+                    RECORDING["on"] = False
                     if pump_task is not None:
                         await asyncio.gather(pump_task, return_exceptions=True)
                         pump_task = None
@@ -756,6 +786,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
             pass
         finally:
             state["recording"] = False
+            RECORDING["on"] = False
             recorder.stop()
             for task in (pump_task, load_task):
                 if task is not None and not task.done():
@@ -800,6 +831,8 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
             os.remove(path)
             return JSONResponse({"error": "пустой файл"}, status_code=400)
         names_list = [item.strip() for item in names.split(",")] if names else []
+        if not RECORDING["on"]:
+            holder.release("transcribe")       # расшифровке модель диктовки не нужна
         job = jobs.submit(path, original_name=title.strip() or name or os.path.basename(path),
                           speakers=speakers, names=names_list, remove_after=True)
         return {"ok": True, "job": job}
@@ -810,6 +843,8 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         if not url.startswith(("http://", "https://")):
             return JSONResponse({"error": "нужна ссылка http(s)"}, status_code=400)
         names_list = [item.strip() for item in names.split(",")] if names else []
+        if not RECORDING["on"]:
+            holder.release("transcribe")       # расшифровке модель диктовки не нужна
         job = jobs.submit(path=None, original_name=title.strip(),
                           speakers=speakers, names=names_list,
                           link={"url": url, "start": start, "end": end})
