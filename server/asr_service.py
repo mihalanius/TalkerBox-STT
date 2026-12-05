@@ -550,7 +550,8 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         await ws.accept()
         loop = asyncio.get_running_loop()
         recorder = Recorder(get_device())
-        state = {"engine": None, "raw": "", "recording": False, "reset_pending": False}
+        state = {"engine": None, "raw": "", "recording": False, "reset_pending": False,
+                 "peak": 0.0}
         max_pending = max(8, int(8.0 * SAMPLE_RATE / BLOCK))   # копим не больше ~8 секунд
 
         async def send(payload):
@@ -596,6 +597,9 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                             print("MIC_RESTART_ERROR %s" % exc, flush=True)
                     continue
 
+                raw_level = float(np.abs(chunk).mean()) / 32768.0
+                if raw_level > state.get("peak", 0.0):
+                    state["peak"] = raw_level      # сырой уровень: нормализация его искажает
                 audio = recorder.normalize(chunk)
                 level = float(np.abs(audio).mean()) / 32768.0
                 if level - last_level > 0.01 or last_level - level > 0.05:
@@ -658,6 +662,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                         await send({"type": "started"})
                         continue
                     state["raw"] = ""
+                    state["peak"] = 0.0
                     try:
                         recorder.start()          # микрофон открываем СРАЗУ
                     except Exception as exc:
@@ -693,7 +698,12 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                         if tail:
                             state["raw"] += tail
                     holder.touch()
-                    final_text = "" if cmd == "cancel" else dictionary.apply(state["raw"])
+                    words = state["raw"].split()
+                    quiet = state.get("peak", 0.0) < 0.004 and len(words) <= 2
+                    final_text = "" if (cmd == "cancel" or quiet) else dictionary.apply(state["raw"])
+                    if quiet and state["raw"].strip():
+                        print("SILENCE_DROP peak=%.5f raw=%r" % (state["peak"], state["raw"][:60]),
+                              flush=True)
                     await send({"type": "final", "text": final_text})
                     state["raw"] = ""
                 elif cmd == "reset":
