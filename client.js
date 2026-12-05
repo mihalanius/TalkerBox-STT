@@ -1101,20 +1101,6 @@ window.__ModuleLoader__.load({
           .catch(() => {})
       }
 
-      const insertText = () => {
-        if (!job || !job.result || !actions) return
-        const body = job.result.text || ''
-        if (!body) return
-        try {
-          actions.setDraft(body)
-          if (actions.focus) actions.focus()
-          notify(actions, 'info', 'текст вставлен в поле ввода')
-          setOpen(false)
-        } catch (error) {
-          notify(actions, 'error', 'не удалось вставить текст: ' + error)
-        }
-      }
-
       const copyText = () => {
         if (!job || !job.result) return
         try {
@@ -1296,7 +1282,7 @@ window.__ModuleLoader__.load({
 
         job && job.result
           ? h('div', null,
-              h('div', { style: { fontSize: 11, color: '#6b7280', marginBottom: 6 } },
+              h('div', { style: { fontSize: 11.5, fontWeight: 600, color: '#c0392b', marginBottom: 6 } },
                 'длительность: ' + job.result.duration + ' с · реплик: ' + rows.length +
                 (finalElapsed ? ' · обработано за ' + formatDuration(finalElapsed) : '')),
               job.result.saved
@@ -1315,11 +1301,6 @@ window.__ModuleLoader__.load({
                     h('span', { style: { fontWeight: 600, marginRight: 5 } }, 'Спикер ' + (row.speaker + 1) + ':'),
                     h('span', null, row.text)))),
               h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } },
-                h('button', {
-                  type: 'button', onClick: insertText,
-                  style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #2e8b75',
-                    background: '#2e8b75', color: '#fff', cursor: 'pointer', fontSize: 12 },
-                }, 'Вставить в поле'),
                 h('button', {
                   type: 'button', onClick: copyText,
                   style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #dcdcd8',
