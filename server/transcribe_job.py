@@ -46,14 +46,31 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
         def send(**payload):
             events.put(payload)
 
+        media_path = None
         if link:
             send(stage="загрузка видео", progress=2)
+            media_root = config.get("media_dir")
+            media_dir = None
+            if media_root:
+                os.makedirs(media_root, exist_ok=True)
+                media_dir = tempfile.mkdtemp(prefix="media_", dir=media_root)
             path, link_title = download_link(
                 link.get("url"), link.get("start"), link.get("end"),
-                ffmpeg=config.get("ffmpeg"), workdir=workdir,
+                ffmpeg=config.get("ffmpeg"), workdir=media_dir or workdir,
                 progress=lambda text: send(stage=text, progress=4))
+            media_path = path
+            if media_path and not os.path.exists(media_path):
+                folder = os.path.dirname(media_path)
+                try:
+                    for entry in os.listdir(folder):
+                        candidate = os.path.join(folder, entry)
+                        if os.path.isfile(candidate) and entry != "ready":
+                            media_path = candidate
+                            break
+                except OSError:
+                    media_path = None
             original_name = original_name or link_title or "video"
-            remove_after = True
+            remove_after = False   # скачанное хранит уборщик (5 минут после готовности)
         send(stage="подготовка аудио", progress=6)
         wav_path = os.path.join(workdir, "audio.wav")
         convert(config, path, wav_path)
@@ -99,6 +116,14 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
         rules = config.get("rules_path")
         if rules and os.path.exists(rules):
             payload["rules"] = os.path.abspath(rules)
+        if media_path:
+            payload["media"] = os.path.abspath(media_path)
+            payload["media_name"] = safe_name(original_name or "видео") + os.path.splitext(media_path)[1]
+            try:
+                with open(os.path.join(os.path.dirname(media_path), "ready"), "w", encoding="utf-8") as marker:
+                    marker.write(str(time.time()))
+            except OSError:
+                pass
         send(result=payload, stage="готово", progress=100)
     except Exception as exc:
         events.put({"error": str(exc)[:400]})

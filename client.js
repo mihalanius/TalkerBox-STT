@@ -1307,7 +1307,7 @@ window.__ModuleLoader__.load({
                 fontSize: 13, fontWeight: tab === 'link' ? 700 : 400,
                 color: tab === 'link' ? '#1f5f50' : '#3b4250',
                 borderBottom: '2px solid ' + (tab === 'link' ? '#2e8b75' : 'transparent') },
-            }, 'Распознавание ссылки')),
+            }, 'Распознавание из ссылки')),
           h('button', {
             type: 'button', onClick: () => setOpen(false),
             style: { border: 0, background: 'transparent', fontSize: 15, cursor: 'pointer', color: '#6b7280' },
@@ -1360,13 +1360,17 @@ window.__ModuleLoader__.load({
             style: { height: 26, padding: '0 10px', borderRadius: 7, border: '1px solid #2e8b75',
               background: busy || !link.trim() ? '#dfe4e0' : '#2e8b75',
               color: busy || !link.trim() ? '#8b93a1' : '#fff', cursor: 'pointer', fontSize: 11.5 },
-          }, 'Ссылка')),
+          }, 'Распознать')),
 
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
           h('span', { style: { fontSize: 11, color: '#6b7280' } }, 'С'),
           h(TimeField, { value: rangeFrom, onChange: setRangeFrom }),
           h('span', { style: { fontSize: 11, color: '#6b7280', marginLeft: 6 } }, 'По'),
-          h(TimeField, { value: rangeTo, onChange: setRangeTo }))) : null,
+          h(TimeField, { value: rangeTo, onChange: setRangeTo })),
+
+        h('div', { style: { fontSize: 10.5, color: '#8b93a1', lineHeight: 1.4, marginBottom: 10 } },
+          'Вставьте ссылку и нажмите «Распознать». Поля времени — необязательный фрагмент: ' +
+          'часы, минуты, секунды. Если оставить 00:00:00, распознаётся весь ролик.')) : null,
 
         h('label', { style: { display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 8 } },
           h('div', { style: { marginBottom: 3 } }, 'Название файла TXT после транскрибации'),
@@ -1506,7 +1510,26 @@ window.__ModuleLoader__.load({
                   },
                   style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #dcdcd8',
                     background: '#f4f4f2', cursor: 'pointer', fontSize: 12 },
-                }, 'Открыть папку')))
+                }, 'Открыть папку'),
+                job.result.media
+                  ? h('button', {
+                      type: 'button',
+                      onClick: () => {
+                        fetch('http://127.0.0.1:' + PORT + '/transcribe/save-media', {
+                          method: 'POST', headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ path: job.result.media, name: job.result.media_name, mp3: true }),
+                        }).then(response => response.json())
+                          .then(data => {
+                            if (data && data.ok) notify(actions, 'info', 'сохранено: ' + data.saved)
+                            else if (data && data.cancelled) return
+                            else notify(actions, 'error', 'не сохранено: ' + ((data && data.error) || ''))
+                          })
+                          .catch(() => {})
+                      },
+                      style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #2e8b75',
+                        background: '#2e8b75', color: '#fff', cursor: 'pointer', fontSize: 12 },
+                    }, 'Сохранить в MP3')
+                  : null))
           : null,
 
         h('div', { style: { marginTop: 10, fontSize: 10.5, color: '#8b93a1', textAlign: 'right' } },

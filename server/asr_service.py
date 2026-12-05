@@ -22,6 +22,7 @@ import json
 import os
 import queue
 import shutil
+import subprocess
 import re
 import sys
 import threading
@@ -437,6 +438,28 @@ async function save() {
 load();
 </script></body></html>"""
 
+def ask_save_path(default_name):
+    """Стандартный диалог «Сохранить как» Windows. Пустая строка — отмена."""
+    if not hasattr(os, "startfile"):
+        return ""
+    escaped = default_name.replace("'", "''")
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "$d = New-Object System.Windows.Forms.SaveFileDialog; "
+        "$d.Filter = 'MP3 (*.mp3)|*.mp3'; "
+        "$d.Title = 'Сохранить в MP3'; "
+        "$d.FileName = '%s'; "
+        "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }"
+    ) % escaped
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", script],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+        return (result.stdout or "").strip()
+    except Exception:
+        return ""
+
+
 def build_app(holder, get_device, dictionary_path, model_dir=None):
     from fastapi import FastAPI, Request, WebSocket
     from fastapi.responses import HTMLResponse
@@ -723,6 +746,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         candidates = [
             os.path.join(BASE_DIR, "..", "tools", "ffmpeg.exe"),
             os.path.join(BASE_DIR, "..", "..", "tools", "ffmpeg.exe"),
+            r"D:\OpenCode_Arhive\Declick_gui_v1.01_Portable\ffmpeg\ffmpeg.exe",
             r"D:\OpenCode_Arhive\Voice Studio\tools\ffmpeg.exe",
         ]
         for path in candidates:
@@ -739,6 +763,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         "threads": 2,
         "output_dir": os.path.join(BASE_DIR, "..", "transcripts"),
         "rules_path": os.path.join(BASE_DIR, "..", "editorial", "rules.ru.json"),
+        "media_dir": os.path.join(BASE_DIR, "..", "cache", "media"),
     })
 
     @app.post("/transcribe/upload")
@@ -808,6 +833,64 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
     @app.post("/transcribe/cancel")
     async def transcribe_cancel(id: str):
         return {"ok": jobs.cancel(id)}
+
+    def media_janitor():
+        """Удаляет скачанные файлы через 5 минут после завершения расшифровки."""
+        folder = os.path.join(BASE_DIR, "..", "cache", "media")
+        while True:
+            try:
+                if os.path.isdir(folder):
+                    for name in os.listdir(folder):
+                        full = os.path.join(folder, name)
+                        if not os.path.isdir(full):
+                            continue
+                        marker = os.path.join(full, "ready")
+                        if not os.path.exists(marker):
+                            continue
+                        try:
+                            if time.time() - os.path.getmtime(marker) > 300:
+                                shutil.rmtree(full, ignore_errors=True)
+                        except OSError:
+                            pass
+            except Exception:
+                pass
+            time.sleep(60)
+
+    threading.Thread(target=media_janitor, daemon=True).start()
+
+    @app.post("/transcribe/save-media")
+    async def transcribe_save_media(payload: dict):
+        """Сохраняет скачанный оригинал или делает MP3 в папку «Загрузки»."""
+        path = str(payload.get("path") or "")
+        make_mp3 = bool(payload.get("mp3"))
+        if not path or not os.path.exists(path):
+            return JSONResponse({"error": "файл уже удалён"}, status_code=404)
+        name = str(payload.get("name") or os.path.basename(path))
+        base = os.path.splitext(name)[0]
+        target = str(payload.get("target") or "")
+
+        if not target:
+            target = await asyncio.to_thread(ask_save_path, base + ".mp3")
+            if not target:
+                return {"ok": False, "cancelled": True}
+
+        def work():
+            ffmpeg = find_ffmpeg()
+            if not ffmpeg:
+                raise RuntimeError("нет ffmpeg")
+            if make_mp3:
+                subprocess.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                                "-i", path, "-vn", "-ac", "2", "-b:a", "192k", target],
+                               check=True, timeout=1800)
+            else:
+                shutil.copy2(path, target)
+            return target
+
+        try:
+            saved = await asyncio.to_thread(work)
+        except Exception as exc:
+            return JSONResponse({"error": str(exc)[:300]}, status_code=500)
+        return {"ok": True, "saved": saved}
 
     @app.get("/sound/done.wav")
     async def sound_done():

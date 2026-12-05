@@ -62,7 +62,8 @@ def download(url, start=None, end=None, ffmpeg=None, workdir=None, progress=None
         "socket_timeout": 30,
     }
     if ffmpeg:
-        base["ffmpeg_location"] = ffmpeg
+        # yt-dlp ищет ffmpeg и ffprobe в папке — передаём каталог, а не файл
+        base["ffmpeg_location"] = os.path.dirname(ffmpeg) if os.path.isfile(ffmpeg) else ffmpeg
 
     # 1. пробуем только фрагмент
     if start_seconds is not None or end_seconds is not None:
