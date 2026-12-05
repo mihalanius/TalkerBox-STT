@@ -1628,7 +1628,7 @@ window.__ModuleLoader__.load({
               background: job && job.result && job.result.media ? '#2e8b75' : '#eef0ec',
               color: job && job.result && job.result.media ? '#fff' : '#9aa3ad',
               cursor: job && job.result && job.result.media ? 'pointer' : 'default' },
-          }, 'Сохранить в MP3')
+          }, 'Сохранить звук в MP3')
             : null)
       )
 
