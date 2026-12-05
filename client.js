@@ -759,10 +759,13 @@ window.__ModuleLoader__.load({
             + (windowsDefault ? '. По умолчанию в Windows: ' + micLabel(windowsDefault.name) : '')
       const widestLabel = mics.reduce((longest, item) =>
         Math.max(longest, micLabel(item.name).length), 0)
-      // эмодзи-метка + отступы + стрелка списка
-      const selectWidth = Math.min(280, Math.max(96, Math.round(widestLabel * 6.1) + 52))
+      // метка-эмодзи + левый отступ + место под свою стрелку
+      const selectWidth = Math.min(280, Math.max(84, Math.round(widestLabel * 6.1) + 40))
       const micSelect = mics.length > 1
-        ? h('select', {
+        ? h('span', {
+            style: { position: 'relative', display: 'inline-flex', alignItems: 'center' },
+          },
+          h('select', {
             title: selectTitle,
             value: micId != null ? String(micId) : '',
             onChange: event => chooseMic(event.target.value),
@@ -770,10 +773,13 @@ window.__ModuleLoader__.load({
             disabled: recording,
             style: {
               height: 24, width: selectWidth, fontSize: 11, borderRadius: 6,
+              appearance: 'none', WebkitAppearance: 'none', MozAppearance: 'none',
+              padding: '0 14px 0 5px',
               border: warn ? '2px solid #e0a100' : '1px solid ' + selectedColor.border,
               background: selectedColor.bg,
               color: selectedColor.fg,
               fontWeight: 600,
+              cursor: 'pointer',
             },
           }, mics.map(item => {
             const color = colorMap.get(String(item.index)) || MIC_NEUTRAL
@@ -782,7 +788,15 @@ window.__ModuleLoader__.load({
               value: String(item.index),
               style: { background: color.bg, color: color.fg },
             }, color.mark + ' ' + micLabel(item.name))
-          }))
+          })),
+          h('span', {
+            'aria-hidden': true,
+            style: {
+              position: 'absolute', right: 3, top: 0, bottom: 0, width: 10,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              pointerEvents: 'none', color: selectedColor.fg, fontSize: 8, opacity: 0.7,
+            },
+          }, '▼'))
         : null
 
       const pulseStyle = h('style', { key: 'tv-pulse' },
