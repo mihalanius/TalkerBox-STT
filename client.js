@@ -894,12 +894,266 @@ window.__ModuleLoader__.load({
       }, pulseStyle, micSelect, timer, button, dialog)
     }
 
+
+    function CassetteIcon() {
+      return h(
+        'svg',
+        { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true,
+          style: { display: 'block', pointerEvents: 'none' } },
+        h('rect', { x: 1.2, y: 3.2, width: 13.6, height: 9.6, rx: 2.2,
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.4 }),
+        h('circle', { cx: 5.1, cy: 7.6, r: 1.7, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 }),
+        h('circle', { cx: 10.9, cy: 7.6, r: 1.7, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 }),
+        h('path', { d: 'M4.6 12.2 L11.4 12.2', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
+        h('path', { d: 'M6.3 7.6 L9.7 7.6', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' })
+      )
+    }
+
+    function TranscribeButton(props) {
+      const actions = props.inputActions
+      const [open, setOpen] = React.useState(false)
+      const [speakers, setSpeakers] = React.useState('auto')
+      const [names, setNames] = React.useState('')
+      const [file, setFile] = React.useState(null)
+      const [job, setJob] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const [dragging, setDragging] = React.useState(false)
+      const inputRef = React.useRef(null)
+      const pollRef = React.useRef(null)
+
+      React.useEffect(() => () => {
+        if (pollRef.current) clearInterval(pollRef.current)
+      }, [])
+
+      const stopPoll = () => {
+        if (pollRef.current) {
+          clearInterval(pollRef.current)
+          pollRef.current = null
+        }
+      }
+
+      const poll = id => {
+        stopPoll()
+        pollRef.current = setInterval(() => {
+          fetch('http://127.0.0.1:' + PORT + '/transcribe/status?id=' + id)
+            .then(response => response.json())
+            .then(data => {
+              setJob(data)
+              if (data.state === 'done' || data.state === 'error' || data.state === 'cancelled') {
+                stopPoll()
+                setBusy(false)
+                if (data.state === 'done') notify(actions, 'info', 'расшифровка готова')
+                if (data.state === 'error') notify(actions, 'error', 'расшифровка: ' + (data.error || 'ошибка'))
+              }
+            })
+            .catch(() => { /* сервис занят — попробуем на следующем тике */ })
+        }, 800)
+      }
+
+      const startFile = async picked => {
+        if (!picked || busy) return
+        setFile(picked)
+        setBusy(true)
+        setJob(null)
+        const query = new URLSearchParams({
+          name: picked.name,
+          speakers: speakers === 'auto' ? '-1' : speakers,
+          names: names.trim(),
+        })
+        try {
+          const response = await fetch(
+            'http://127.0.0.1:' + PORT + '/transcribe/upload?' + query.toString(),
+            { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: picked })
+          const data = await response.json()
+          if (!data || !data.ok) throw new Error((data && data.error) || 'сервис не принял файл')
+          poll(data.job)
+        } catch (error) {
+          setBusy(false)
+          notify(actions, 'error', 'транскрибация: ' + error)
+        }
+      }
+
+      const cancel = () => {
+        if (!job || !job.id) return
+        fetch('http://127.0.0.1:' + PORT + '/transcribe/cancel?id=' + job.id, { method: 'POST' })
+          .catch(() => {})
+      }
+
+      const insertText = () => {
+        if (!job || !job.result || !actions) return
+        const body = job.result.text || ''
+        if (!body) return
+        try {
+          actions.setDraft(body)
+          if (actions.focus) actions.focus()
+          notify(actions, 'info', 'текст вставлен в поле ввода')
+          setOpen(false)
+        } catch (error) {
+          notify(actions, 'error', 'не удалось вставить текст: ' + error)
+        }
+      }
+
+      const copyText = () => {
+        if (!job || !job.result) return
+        try {
+          navigator.clipboard.writeText(job.result.text || '')
+          notify(actions, 'info', 'текст скопирован')
+        } catch (error) {
+          notify(actions, 'error', 'не удалось скопировать')
+        }
+      }
+
+      const button = h('button', {
+        type: 'button',
+        title: 'Расшифровка аудио и видео',
+        'aria-label': 'Расшифровка аудио и видео',
+        'aria-pressed': open,
+        onClick: () => setOpen(!open),
+        style: {
+          width: 28, height: 28, display: 'inline-flex', alignItems: 'center',
+          justifyContent: 'center', padding: 0, borderRadius: 8,
+          border: '1px solid ' + (open ? '#2e8b75' : 'transparent'),
+          background: open ? 'rgba(46,139,117,.16)' : 'transparent',
+          color: open ? '#2e8b75' : '#767676', cursor: 'pointer',
+          transition: 'background .15s, border-color .15s, color .15s',
+        },
+      }, h(CassetteIcon))
+
+      if (!open) return button
+
+      const progress = job && typeof job.progress === 'number' ? job.progress : 0
+      const stage = job ? (job.stage || '') : (busy ? 'отправка файла…' : '')
+      const rows = job && job.result && job.result.segments ? job.result.segments : []
+
+      const panel = h('div', {
+        role: 'dialog',
+        'aria-label': 'Расшифровка файла',
+        style: {
+          position: 'fixed', right: 77, bottom: 118, zIndex: 65, width: 430,
+          maxHeight: '70vh', overflow: 'auto', padding: 14, borderRadius: 12,
+          border: '1px solid rgba(0,0,0,.12)', background: 'rgba(252,252,250,.98)',
+          color: '#1f2430', boxShadow: '0 12px 32px rgba(0,0,0,.18)',
+          font: '12px "Segoe UI", system-ui, sans-serif',
+        },
+        onDragOver: event => { event.preventDefault(); setDragging(true) },
+        onDragLeave: () => setDragging(false),
+        onDrop: event => {
+          event.preventDefault()
+          setDragging(false)
+          const dropped = event.dataTransfer && event.dataTransfer.files
+          if (dropped && dropped.length) startFile(dropped[0])
+        },
+      },
+        h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 } },
+          h('div', { style: { fontWeight: 600, fontSize: 13 } }, 'Расшифровка файла'),
+          h('button', {
+            type: 'button', onClick: () => setOpen(false),
+            style: { border: 0, background: 'transparent', fontSize: 15, cursor: 'pointer', color: '#6b7280' },
+          }, '×')),
+
+        h('input', {
+          ref: inputRef, type: 'file', accept: 'audio/*,video/*',
+          style: { display: 'none' },
+          onChange: event => {
+            const picked = event.target.files && event.target.files[0]
+            if (picked) startFile(picked)
+            event.target.value = ''
+          },
+        }),
+
+        h('div', {
+          onClick: () => inputRef.current && inputRef.current.click(),
+          style: {
+            border: '1px dashed ' + (dragging ? '#2e8b75' : '#cfd4dd'), borderRadius: 10,
+            padding: '16px 12px', textAlign: 'center', cursor: 'pointer',
+            background: dragging ? 'rgba(46,139,117,.08)' : '#fbfcfa', marginBottom: 10,
+          },
+        },
+          h('div', { style: { fontWeight: 600, marginBottom: 4 } },
+            file ? file.name : 'Перетащите аудио или видео'),
+          h('div', { style: { color: '#6b7280', fontSize: 11 } },
+            file ? Math.round(file.size / 1024 / 1024 * 10) / 10 + ' МБ · нажмите, чтобы выбрать другой'
+                 : 'любой формат · или нажмите, чтобы выбрать файл')),
+
+        h('div', { style: { display: 'flex', gap: 8, marginBottom: 10 } },
+          h('label', { style: { flex: '0 0 auto', fontSize: 11, color: '#6b7280' } },
+            h('div', { style: { marginBottom: 3 } }, 'Спикеров'),
+            h('select', {
+              value: speakers,
+              onChange: event => setSpeakers(event.target.value),
+              style: { height: 26, borderRadius: 7, border: '1px solid #dcdcd8', background: '#fff', fontSize: 12 },
+            },
+              ['auto', '2', '3', '4', '5', '6'].map(value =>
+                h('option', { key: value, value }, value === 'auto' ? 'авто' : value)))),
+          h('label', { style: { flex: 1, minWidth: 0, fontSize: 11, color: '#6b7280' } },
+            h('div', { style: { marginBottom: 3 } }, 'Имена через запятую (необязательно)'),
+            h('input', {
+              value: names,
+              onChange: event => setNames(event.target.value),
+              placeholder: 'Иван, Пётр, Анна',
+              style: { width: '100%', height: 26, boxSizing: 'border-box', borderRadius: 7,
+                border: '1px solid #dcdcd8', background: '#fff', padding: '0 7px', fontSize: 12 },
+            }))),
+
+        stage || busy
+          ? h('div', { style: { marginBottom: 10 } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#4b5563', marginBottom: 4 } },
+                h('span', null, stage || 'работаю…'),
+                h('span', null, progress + '%')),
+              h('div', { style: { height: 6, borderRadius: 3, background: '#e6e9e4', overflow: 'hidden' } },
+                h('div', { style: { width: progress + '%', height: '100%', background: '#2e8b75', transition: 'width .3s' } })),
+              job && job.speakers
+                ? h('div', { style: { fontSize: 11, color: '#6b7280', marginTop: 4 } },
+                    'спикеров: ' + job.speakers + (job.segments_total ? ' · сегментов: ' + job.segments_total : ''))
+                : null,
+              busy ? h('button', {
+                type: 'button', onClick: cancel,
+                style: { marginTop: 6, height: 24, padding: '0 10px', borderRadius: 7, border: '1px solid #dcdcd8',
+                  background: '#f4f4f2', cursor: 'pointer', fontSize: 11 },
+              }, 'Остановить') : null)
+          : null,
+
+        job && job.result
+          ? h('div', null,
+              h('div', { style: { fontSize: 11, color: '#6b7280', marginBottom: 6 } },
+                'длительность: ' + job.result.duration + ' с · реплик: ' + rows.length),
+              h('div', { style: { maxHeight: 190, overflow: 'auto', border: '1px solid #e6e9e4', borderRadius: 8, padding: 8, background: '#fff' } },
+                rows.slice(0, 60).map((row, index) =>
+                  h('div', { key: index, style: { marginBottom: 5, lineHeight: 1.4 } },
+                    h('span', { style: { color: '#2e8b75', fontWeight: 600, marginRight: 5 } },
+                      '[' + Math.floor(row.start / 60) + ':' + String(Math.floor(row.start % 60)).padStart(2, '0') + ']'),
+                    h('span', { style: { fontWeight: 600, marginRight: 5 } }, 'Спикер ' + (row.speaker + 1) + ':'),
+                    h('span', null, row.text)))),
+              h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } },
+                h('button', {
+                  type: 'button', onClick: insertText,
+                  style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #2e8b75',
+                    background: '#2e8b75', color: '#fff', cursor: 'pointer', fontSize: 12 },
+                }, 'Вставить в поле'),
+                h('button', {
+                  type: 'button', onClick: copyText,
+                  style: { height: 28, padding: '0 12px', borderRadius: 8, border: '1px solid #dcdcd8',
+                    background: '#f4f4f2', cursor: 'pointer', fontSize: 12 },
+                }, 'Копировать')))
+          : null,
+
+        h('div', { style: { marginTop: 10, fontSize: 10.5, color: '#8b93a1', lineHeight: 1.4 } },
+          'Всё считается локально. Ссылки YouTube и Rutube появятся в следующем обновлении.')
+      )
+
+      return h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, button, panel)
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
         ctx.slots.inject('conversation.input.right', () => ctx.slots.register(
           { name: 'conversation.input.right', id: 'talker-voice-mic', order: 5 },
           MicButton,
+        ))
+        ctx.slots.inject('conversation.input.right', () => ctx.slots.register(
+          { name: 'conversation.input.right', id: 'talker-voice-transcribe', order: 8 },
+          TranscribeButton,
         ))
       },
     }
