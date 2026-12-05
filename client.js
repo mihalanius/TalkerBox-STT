@@ -1387,8 +1387,8 @@ window.__ModuleLoader__.load({
           h(TimeField, { value: rangeTo, onChange: setRangeTo })),
 
         h('div', { style: { fontSize: 10.5, color: '#5aa88f', lineHeight: 1.4, marginBottom: 10 } },
-          'Вставьте ссылку и нажмите «Распознать». Поля времени — необязательный фрагмент: ' +
-          'часы, минуты, секунды. Если оставить 00:00:00, распознаётся весь ролик.')) : null,
+          'Вставьте ссылку и нажмите «Распознать». Поля времени — необязательный фрагмент. ' +
+          'Если оставить 00:00:00, распознаётся весь ролик.')) : null,
 
         h('label', { style: { display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 8 } },
           h('div', { style: { marginBottom: 3 } }, 'Название файла TXT после транскрибации'),
