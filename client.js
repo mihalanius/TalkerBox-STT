@@ -1283,8 +1283,8 @@ window.__ModuleLoader__.load({
         job && job.result
           ? h('div', null,
               h('div', { style: { fontSize: 11.5, fontWeight: 600, color: '#c0392b', marginBottom: 6 } },
-                'длительность: ' + job.result.duration + ' с · реплик: ' + rows.length +
-                (finalElapsed ? ' · обработано за ' + formatDuration(finalElapsed) : '')),
+                'Длительность: ' + job.result.duration + ' с · Реплик: ' + rows.length +
+                (finalElapsed ? ' · Обработано за ' + formatDuration(finalElapsed) : '')),
               job.result.saved
                 ? h('div', { style: { fontSize: 10.5, color: '#8b93a1', marginBottom: 6, wordBreak: 'break-all' } },
                     'сохранено: ' + job.result.saved)
