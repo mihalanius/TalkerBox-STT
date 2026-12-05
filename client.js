@@ -160,6 +160,7 @@ window.__ModuleLoader__.load({
       const prevDraftRef = React.useRef('')      // черновик на прошлом рендере
       const submittedRef = React.useRef(false)   // сообщение отправлено во время записи
       const stopIntentRef = React.useRef(false)  // остановку уже начали сами
+      const submitAfterStopRef = React.useRef(false)  // Enter: остановиться и сразу отправить
       const dictationRef = React.useRef(false)   // в поле есть текст, вставленный диктовкой
       const dictOpenRef = React.useRef(false)
       const recordingRef = React.useRef(false)
@@ -403,6 +404,7 @@ window.__ModuleLoader__.load({
         setBusy(true)
         submittedRef.current = false
         stopIntentRef.current = false
+        submitAfterStopRef.current = false
         prevDraftRef.current = typeof draft === 'string' ? draft : ''
         closingRef.current = false
         baseRef.current = (draft || '').trimEnd()
@@ -461,7 +463,17 @@ window.__ModuleLoader__.load({
               const finalText = message.text || textRef.current
               if (finalText !== textRef.current) writeText(finalText)
             }
+            const shouldSubmit = submitAfterStopRef.current
+            submitAfterStopRef.current = false
             finish()
+            if (shouldSubmit && !submittedRef.current && actions && actions.submit) {
+              // экспресс-режим: текст уже в поле — отправляем без второго нажатия
+              try {
+                actions.submit()
+              } catch (error) {
+                notify(actions, 'error', 'не удалось отправить: ' + error)
+              }
+            }
           } else if (message.type === 'notice') {
             notify(actions, 'info', message.text || '')
           } else if (message.type === 'error') {
@@ -513,8 +525,9 @@ window.__ModuleLoader__.load({
           if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
           event.preventDefault()
           event.stopPropagation()
+          submitAfterStopRef.current = true      // экспресс: отправить сразу после остановки
           if (stopRef.current) stopRef.current()
-          notify(actions, 'info', 'диктовка остановлена — проверьте текст и нажмите Enter для отправки')
+          notify(actions, 'info', 'отправляю сообщение — диктовка остановлена')
         }
         window.addEventListener('keydown', onKeyDown, true)
         return () => window.removeEventListener('keydown', onKeyDown, true)
