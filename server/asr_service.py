@@ -743,7 +743,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
 
     @app.post("/transcribe/upload")
     async def transcribe_upload(request: Request, name: str = "", speakers: int = -1,
-                                names: str = ""):
+                                names: str = "", title: str = ""):
         suffix = os.path.splitext(name)[1] or ".bin"
         handle, path = tempfile.mkstemp(prefix="tb_upload_", suffix=suffix)
         try:
@@ -756,7 +756,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
             os.remove(path)
             return JSONResponse({"error": "пустой файл"}, status_code=400)
         names_list = [item.strip() for item in names.split(",")] if names else []
-        job = jobs.submit(path, original_name=name or os.path.basename(path),
+        job = jobs.submit(path, original_name=title.strip() or name or os.path.basename(path),
                           speakers=speakers, names=names_list, remove_after=True)
         return {"ok": True, "job": job}
 
@@ -797,6 +797,15 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
     @app.post("/transcribe/cancel")
     async def transcribe_cancel(id: str):
         return {"ok": jobs.cancel(id)}
+
+    @app.get("/sound/done.wav")
+    async def sound_done():
+        from fastapi.responses import Response
+        path = os.path.join(BASE_DIR, "..", "sounds", "done.wav")
+        if not os.path.exists(path):
+            return JSONResponse({"error": "звук не найден"}, status_code=404)
+        with open(path, "rb") as fd:
+            return Response(content=fd.read(), media_type="audio/wav")
 
     @app.get("/devices")
     async def devices():

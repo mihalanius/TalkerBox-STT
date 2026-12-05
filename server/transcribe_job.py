@@ -102,6 +102,14 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
         events.put({"finished": True})
 
 
+def safe_name(text, fallback="audio"):
+    """Имя файла без запрещённых символов и лишних пробелов."""
+    base = os.path.splitext(os.path.basename(str(text or "")))[0]
+    cleaned = "".join(ch for ch in base if ch not in '<>:"/\\|?*' and ord(ch) >= 32)
+    cleaned = " ".join(cleaned.split())[:80].strip(" .")
+    return cleaned or fallback
+
+
 def save_result(config, original_name, result):
     """Пишет .txt и .json рядом, в папку расшифровок. Возвращает путь к txt."""
     folder = config.get("output_dir")
@@ -109,8 +117,7 @@ def save_result(config, original_name, result):
         return None
     try:
         os.makedirs(folder, exist_ok=True)
-        base = os.path.splitext(os.path.basename(original_name or "audio"))[0]
-        safe = "".join(ch for ch in base if ch.isalnum() or ch in " -_.")[:60].strip() or "audio"
+        safe = safe_name(original_name)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         txt_path = os.path.join(folder, "%s %s.txt" % (safe, stamp))
         with open(txt_path, "w", encoding="utf-8", newline="\n") as fd:

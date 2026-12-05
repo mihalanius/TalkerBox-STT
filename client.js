@@ -923,6 +923,16 @@ window.__ModuleLoader__.load({
       const [speakers, setSpeakers] = React.useState('0')
       const [names, setNames] = React.useState('')
       const [file, setFile] = React.useState(null)
+      const [title, setTitle] = React.useState('')
+      const [soundOn, setSoundOn] = React.useState(() => {
+        try {
+          const stored = window.localStorage.getItem('talker.transcribe.sound')
+          return stored === null ? true : stored === '1'
+        } catch {
+          return true
+        }
+      })
+      const soundRef = React.useRef(true)
       const [job, setJob] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const [dragging, setDragging] = React.useState(false)
@@ -1006,6 +1016,7 @@ window.__ModuleLoader__.load({
             .then(response => response.json())
             .then(data => {
               setJob(data)
+              if (data.state === 'done' && soundRef.current) playDone()
               if (data.state === 'done' && sendToChatRef.current && sentRef.current !== id) {
                 sentRef.current = id
                 sendTranscriptToChat(data)
@@ -1025,6 +1036,17 @@ window.__ModuleLoader__.load({
 
       const sendToChatRef = React.useRef(true)
       sendToChatRef.current = sendToChat
+      soundRef.current = soundOn
+
+      const playDone = () => {
+        try {
+          const audio = new Audio('http://127.0.0.1:' + PORT + '/sound/done.wav')
+          audio.volume = 0.85
+          audio.play().catch(() => {})
+        } catch {
+          // звук не критичен
+        }
+      }
       const polishRef = React.useRef(true)
       polishRef.current = polish
 
@@ -1081,6 +1103,7 @@ window.__ModuleLoader__.load({
           name: picked.name,
           speakers: speakers === 'auto' ? '-1' : speakers,
           names: names.trim(),
+          title: (title.trim() || picked.name.replace(/\.[^.]+$/, '')).slice(0, 80),
         })
         try {
           const response = await fetch(
@@ -1188,7 +1211,10 @@ window.__ModuleLoader__.load({
           style: { display: 'none' },
           onChange: event => {
             const picked = event.target.files && event.target.files[0]
-            if (picked) startFile(picked)
+            if (picked) {
+              setTitle(picked.name.replace(/\.[^.]+$/, '').slice(0, 60))
+              startFile(picked)
+            }
             event.target.value = ''
           },
         }),
@@ -1206,6 +1232,16 @@ window.__ModuleLoader__.load({
           h('div', { style: { color: '#6b7280', fontSize: 11 } },
             file ? Math.round(file.size / 1024 / 1024 * 10) / 10 + ' МБ · нажмите, чтобы выбрать другой'
                  : 'любой формат · или нажмите, чтобы выбрать файл')),
+
+        h('label', { style: { display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 8 } },
+          h('div', { style: { marginBottom: 3 } }, 'Название файла с расшифровкой'),
+          h('input', {
+            value: title,
+            onChange: event => setTitle(event.target.value),
+            placeholder: 'например: Агентство Континентал',
+            style: { width: '100%', height: 26, boxSizing: 'border-box', borderRadius: 7,
+              border: '1px solid #dcdcd8', background: '#fff', padding: '0 7px', fontSize: 12 },
+          })),
 
         h('div', { style: { display: 'flex', gap: 8, marginBottom: 10 } },
           h('label', { style: { flex: '0 0 auto', fontSize: 11, color: '#6b7280' } },
@@ -1254,13 +1290,32 @@ window.__ModuleLoader__.load({
               try { window.localStorage.setItem('talker.transcribe.polish', next ? '1' : '0') } catch { /* не критично */ }
             },
           }),
-          'Править по правилам языка (иначе — только оформление)'),
+          'Править по правилам русского языка'),
 
         h('div', {
           style: { marginTop: -6, marginBottom: 10, fontSize: 10.5, color: '#5aa88f', lineHeight: 1.4 },
         },
           'Включайте для блогов, интервью и живых разговоров: там встречаются перегруженные фразы. ' +
           'Для аудиокниг и начиток готового текста выключите — правка не нужна.'),
+
+        h('label', {
+          style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10,
+                   fontSize: 11, color: '#4b5563', cursor: 'pointer' },
+        },
+          h('input', {
+            type: 'checkbox',
+            checked: soundOn,
+            style: { accentColor: '#2e8b75' },
+            onChange: event => {
+              const next = event.target.checked
+              setSoundOn(next)
+              try { window.localStorage.setItem('talker.transcribe.sound', next ? '1' : '0') } catch { /* не критично */ }
+              if (next) {
+                try { new Audio('http://127.0.0.1:' + PORT + '/sound/done.wav').play().catch(() => {}) } catch { /* тихо */ }
+              }
+            },
+          }),
+          'Звуковое уведомление о завершении'),
 
         stage || busy
           ? h('div', { style: { marginBottom: 10 } },
