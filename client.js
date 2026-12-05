@@ -1238,7 +1238,7 @@ window.__ModuleLoader__.load({
           h('input', {
             value: title,
             onChange: event => setTitle(event.target.value),
-            placeholder: 'например: Агентство Континентал',
+            placeholder: 'Например: Аудиокнига «Агентство Континентал»',
             style: { width: '100%', height: 26, boxSizing: 'border-box', borderRadius: 7,
               border: '1px solid #dcdcd8', background: '#fff', padding: '0 7px', fontSize: 12 },
           })),
