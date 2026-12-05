@@ -1030,6 +1030,7 @@ window.__ModuleLoader__.load({
           Math.round((result.duration || 0) / 60) + ' мин' +
           (solo ? ', один голос' : ', спикеров: ' + (data.speakers || 1)) + ').' +
           (result.saved ? '\nФайл: ' + result.saved : '') +
+          (result.saved_timed ? '\nТайм-коды: ' + result.saved_timed : '') +
           (result.rules ? '\nПравила редактуры: ' + result.rules : '') +
           '\nРежим: ' + (lint ? 'править по правилам русского языка' : 'без правок, только оформление') +
           '\n\n' +
@@ -1039,6 +1040,7 @@ window.__ModuleLoader__.load({
               'разбей на абзацы и смысловые блоки. '
             : 'Прочитай файл целиком и оформи его в Word (docx), НЕ меняя текст: только абзацы ' +
               'и аккуратная вёрстка. ') +
+          'В содержании у каждой главы укажи тайм-код начала — возьми его из файла с тайм-кодами. ' +
           'Первую главу начинай сразу под содержанием, без разрыва страницы.\n\n'
         const preview = body.length > 600 ? body.slice(0, 600) + '\n… (дальше в файле)' : body
         const message = result.saved ? header + 'Начало текста:\n' + preview : header + body.slice(0, limit)

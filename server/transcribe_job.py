@@ -54,11 +54,14 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
         warning = None
         if solo:
             send(stage="распознавание", progress=10, duration=round(duration, 1))
-            plain = transcribe_solo(config, samples, send)
-            rows = [{"start": 0.0, "end": round(duration, 1), "speaker": 0, "text": plain}]
+            plain, timed_rows = transcribe_solo(config, samples, send)
+            rows = [{"start": row["start"], "end": row["end"], "speaker": 0, "text": row["text"]}
+                    for row in timed_rows]
             text = plain
             payload = {"segments": rows, "text": text, "duration": round(duration, 1),
-                       "diarization": False, "solo": True}
+                       "diarization": False, "solo": True,
+                       "timed": "\n".join("[%s] %s" % (format_time(row["start"]), row["text"])
+                                           for row in rows)}
         else:
             send(stage="диаризация", progress=10, duration=round(duration, 1))
             try:
@@ -81,6 +84,8 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
         saved = save_result(config, original_name or os.path.basename(path), payload)
         if saved:
             payload["saved"] = saved
+            if payload.get("timed"):
+                payload["saved_timed"] = os.path.splitext(saved)[0] + " (тайм-коды).txt"
         rules = config.get("rules_path")
         if rules and os.path.exists(rules):
             payload["rules"] = os.path.abspath(rules)
@@ -110,6 +115,10 @@ def save_result(config, original_name, result):
         txt_path = os.path.join(folder, "%s %s.txt" % (safe, stamp))
         with open(txt_path, "w", encoding="utf-8", newline="\n") as fd:
             fd.write(result["text"])
+        if result.get("timed"):
+            timed_path = os.path.splitext(txt_path)[0] + " (тайм-коды).txt"
+            with open(timed_path, "w", encoding="utf-8", newline="\n") as fd:
+                fd.write(result["timed"])
         json_path = os.path.splitext(txt_path)[0] + ".json"
         import json as _json
         with open(json_path, "w", encoding="utf-8", newline="\n") as fd:
@@ -162,23 +171,61 @@ def diarize(config, samples, speakers):
             for seg in result.sort_by_start_time()]
 
 
+BLOCK_SECONDS = 15
+
+
+def format_time(seconds):
+    return "%d:%02d" % (int(seconds) // 60, int(seconds) % 60)
+
+
 def transcribe_solo(config, samples, send):
-    """Один голос: гоним весь звук подряд, без сегментов и тайм-кодов."""
+    """Один голос: текст подряд + тайм-коды по предложениям."""
+    import re
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from g4_onnx_engine import GigaAMv4Onnx
 
     engine = GigaAMv4Onnx(config["model_dir"], 320, int(config.get("threads", 4)))
     engine.reset()
-    text = ""
+    block = int(SAMPLE_RATE * BLOCK_SECONDS)
     total = max(1, len(samples))
-    for offset in range(0, len(samples), CHUNK * 10):
-        piece = samples[offset:offset + CHUNK * 10]
+
+    cumulative = ""
+    marks = []          # (длина текста на конец блока, время начала блока)
+    for start in range(0, len(samples), block):
+        piece = samples[start:start + block]
         for inner in range(0, piece.size, CHUNK):
-            text += engine.feed(piece[inner:inner + CHUNK])
-        send(progress=10 + int(85 * min(1.0, (offset + piece.size) / total)))
-    text += engine.flush()
-    return text.strip()
+            cumulative += engine.feed(piece[inner:inner + CHUNK])
+        marks.append((len(cumulative), start / SAMPLE_RATE))
+        send(progress=10 + int(85 * min(1.0, (start + piece.size) / total)))
+    cumulative += engine.flush()
+
+    plain = " ".join(cumulative.split())
+    sentence = re.compile(r"[^.!?…]+[.!?…]+[»\")]*")
+    rows = []
+    position = 0
+    while position < len(plain):
+        match = sentence.match(plain, position)
+        if match is None:
+            break
+        piece_text = match.group(0).strip()
+        piece_end = match.end()
+        position = match.end()
+        if not piece_text:
+            continue
+        moment = None
+        for length, start_time in marks:
+            if length >= piece_end:
+                moment = start_time
+                break
+        if moment is None:
+            moment = marks[-1][1] if marks else 0.0
+        rows.append({"start": round(moment, 1),
+                     "end": round(min(len(samples) / SAMPLE_RATE, moment + BLOCK_SECONDS), 1),
+                     "text": piece_text})
+    if not rows and plain:
+        rows.append({"start": 0.0, "end": round(len(samples) / SAMPLE_RATE, 1), "text": plain})
+    return plain, rows
 
 
 def transcribe(config, samples, segments, send):
