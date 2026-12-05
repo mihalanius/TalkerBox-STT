@@ -101,7 +101,7 @@ window.__ModuleLoader__.load({
     }
 
     function MicIcon(props) {
-      const color = props.recording ? '#e0524f' : '#767676'
+      const color = props.color || '#767676'
       return h(
         'svg',
         {
@@ -140,6 +140,7 @@ window.__ModuleLoader__.load({
       const [recording, setRecording] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [elapsed, setElapsed] = React.useState(0)
+      const [phase, setPhase] = React.useState('idle')   // idle | warming | live
       const [dictOpen, setDictOpen] = React.useState(false)
       const [dictWrong, setDictWrong] = React.useState('')
       const [dictRight, setDictRight] = React.useState('')
@@ -239,12 +240,33 @@ window.__ModuleLoader__.load({
         })
       }
 
+      // Сервис может подниматься дольше интерфейса — пробуем несколько раз,
+      // иначе список устройств остаётся пустым и выпадающий выбор пропадает.
       React.useEffect(() => {
         let alive = true
-        fetch('http://127.0.0.1:' + PORT + '/devices')
-          .then(r => r.json())
-          .then(d => { if (alive) applyDevices(d) })
-          .catch(() => {})
+        let attempts = 0
+        const attempt = () => {
+          if (!alive) return
+          fetch('http://127.0.0.1:' + PORT + '/devices')
+            .then(r => r.json())
+            .then(d => {
+              if (!alive) return
+              applyDevices(d)
+              const empty = !Array.isArray(d.devices) || d.devices.length === 0
+              if (empty && attempts < 12) {
+                attempts += 1
+                setTimeout(attempt, 800)
+              }
+            })
+            .catch(() => {
+              if (!alive) return
+              if (attempts < 12) {
+                attempts += 1
+                setTimeout(attempt, 800)
+              }
+            })
+        }
+        attempt()
         return () => { alive = false }
       }, [])
 
@@ -361,6 +383,7 @@ window.__ModuleLoader__.load({
         }
         setRecording(false)
         setBusy(false)
+        setPhase('idle')
       }
 
       const start = () => {
@@ -411,7 +434,11 @@ window.__ModuleLoader__.load({
           } catch {
             return
           }
-          if (message.type === 'partial') {
+          if (message.type === 'warming') {
+            setPhase('warming')
+          } else if (message.type === 'started') {
+            setPhase('live')
+          } else if (message.type === 'partial') {
             writeText(message.text || '')
           } else if (message.type === 'final') {
             const finalText = message.text || textRef.current
@@ -517,6 +544,16 @@ window.__ModuleLoader__.load({
         return () => window.removeEventListener('keydown', onKeyDown, true)
       }, [actions])
 
+      const warmRef = React.useRef(0)
+
+      const warmOnHover = () => {
+        if (recording || busy) return
+        const now = Date.now()
+        if (now - warmRef.current < 60000) return     // не чаще раза в минуту
+        warmRef.current = now
+        fetch('http://127.0.0.1:' + PORT + '/warm', { method: 'POST' }).catch(() => {})
+      }
+
       const onClick = () => {
         if (recording) stop()
         else start()
@@ -572,9 +609,14 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const title = recording
-        ? 'Идёт диктовка — нажмите, чтобы остановить'
-        : 'Голосовой ввод. Правый клик по кнопке при выделенном слове — добавить в словарь'
+      const warming = phase === 'warming'
+      const live = phase === 'live'
+      const accent = warming ? '#e0524f' : live ? '#2e8b75' : '#767676'
+      const title = warming
+        ? 'Модель прогревается — подождите, кнопка станет зелёной'
+        : live
+          ? 'Можно говорить: модель готова. Нажмите, чтобы остановить'
+          : 'Голосовой ввод. Правый клик по кнопке при выделенном слове — добавить в словарь'
 
       const button = h(
         'button',
@@ -584,6 +626,7 @@ window.__ModuleLoader__.load({
           'aria-label': title,
           'aria-pressed': recording,
           onClick,
+          onPointerEnter: warmOnHover,
           disabled: busy,
           style: {
             width: 28,
@@ -592,16 +635,18 @@ window.__ModuleLoader__.load({
             alignItems: 'center',
             justifyContent: 'center',
             padding: 0,
-            border: '1px solid ' + (recording ? '#e0524f' : 'transparent'),
+            border: '1px solid ' + (warming ? '#e0524f' : live ? '#2e8b75' : 'transparent'),
             borderRadius: 8,
-            background: recording ? 'rgba(224,82,79,.12)' : 'transparent',
-            color: 'inherit',
+            background: warming ? 'rgba(224,82,79,.14)'
+              : live ? 'rgba(46,139,117,.16)' : 'transparent',
+            color: accent,
             cursor: busy ? 'progress' : 'pointer',
             opacity: busy ? 0.5 : 1,
-            transition: 'background .15s, border-color .15s',
+            animation: warming ? 'tvPulse .9s ease-in-out infinite' : 'none',
+            transition: 'background .15s, border-color .15s, color .15s',
           },
         },
-        h(MicIcon, { recording }),
+        h(MicIcon, { color: accent }),
       )
 
       const timer = recording
@@ -611,7 +656,7 @@ window.__ModuleLoader__.load({
           style: {
             font: '11px/1 "Cascadia Mono", Consolas, monospace',
             fontVariantNumeric: 'tabular-nums',
-            color: '#e0524f',
+            color: accent,
             padding: '0 2px',
             userSelect: 'none',
           },
@@ -726,10 +771,15 @@ window.__ModuleLoader__.load({
           }))
         : null
 
+      const pulseStyle = h('style', { key: 'tv-pulse' },
+        '@keyframes tvPulse{0%,100%{opacity:1;transform:scale(1)}'
+        + '50%{opacity:.5;transform:scale(.9)}}')
+
       return h('span', {
         ref: boxRef,
         style: { display: 'inline-flex', alignItems: 'center', gap: 4 },
-      }, micSelect, timer, button, dialog)
+        onPointerEnter: refreshMics,
+      }, pulseStyle, micSelect, timer, button, dialog)
     }
 
     return {

@@ -527,14 +527,26 @@ def build_app(holder, get_device, dictionary_path):
         text = dictionary.apply("".join(parts).strip())
         return {"text": text, "seconds": round(len(audio) / SAMPLE_RATE, 2)}
 
+    warm_task = {"task": None}
+
+    @app.post("/warm")
+    async def warm():
+        """Предпрогрев: модель грузится в фоне, пока пользователь ещё не начал диктовку."""
+        if holder.loaded:
+            return {"ok": True, "loaded": True}
+        loop = asyncio.get_running_loop()
+        task = warm_task.get("task")
+        if task is None or task.done():
+            warm_task["task"] = asyncio.ensure_future(loop.run_in_executor(None, holder.get))
+        return {"ok": True, "loaded": False}
+
     @app.websocket("/stream")
     async def stream(ws: WebSocket):
         await ws.accept()
         loop = asyncio.get_running_loop()
         recorder = Recorder(get_device())
-        engine = None
-        raw_text = ""
-        recording = False
+        state = {"engine": None, "raw": "", "recording": False}
+        max_pending = max(8, int(8.0 * SAMPLE_RATE / BLOCK))   # копим не больше ~8 секунд
 
         async def send(payload):
             try:
@@ -542,14 +554,26 @@ def build_app(holder, get_device, dictionary_path):
             except Exception:
                 pass
 
+        async def load_engine():
+            """Грузим модель в фоне и сообщаем клиенту, что можно говорить."""
+            try:
+                engine = await loop.run_in_executor(None, holder.get)
+                engine.reset()
+            except Exception as exc:
+                await send({"type": "error", "text": "модель: %s" % exc})
+                return
+            state["engine"] = engine
+            if state["recording"]:          # запись могли уже остановить
+                await send({"type": "started"})
+
         async def pump():
-            """Читает микрофон, кормит движок и отдаёт текст нарастающим итогом."""
-            nonlocal engine, raw_text
+            """Читает микрофон сразу; пока модель грузится — копит звук, потом отдаёт всё."""
             last_level = 0.0
             packets = 0
             restarts = 0
             audio_seconds = 0.0
-            while recording:
+            pending = []
+            while state["recording"]:
                 chunk = await loop.run_in_executor(None, recorder.read, 0.2)
                 if chunk is None:
                     # поток мог замолчать (USB-микрофон, сон устройства) — поднимаем заново
@@ -566,29 +590,43 @@ def build_app(holder, get_device, dictionary_path):
                         except Exception as exc:
                             print("MIC_RESTART_ERROR %s" % exc, flush=True)
                     continue
+
                 audio = recorder.normalize(chunk)
                 level = float(np.abs(audio).mean()) / 32768.0
                 if level - last_level > 0.01 or last_level - level > 0.05:
                     last_level = level
                     await send({"type": "level", "value": round(min(1.0, level * 6), 3)})
-                try:
-                    delta = await loop.run_in_executor(None, engine.feed, audio)
-                except Exception as exc:
-                    print("FEED_ERROR %s" % exc, flush=True)
-                    await send({"type": "error", "text": "распознавание: %s" % exc})
-                    break
-                packets += 1
-                audio_seconds += audio.size / float(SAMPLE_RATE)
-                if delta:
-                    raw_text += delta
-                    await send({"type": "partial", "text": dictionary.apply(raw_text)})
-                if packets % 100 == 0:
-                    print("WS_STATS packets=%d audio=%.0f s text=%d restarts=%d overflows=%d"
-                          % (packets, audio_seconds, len(raw_text), restarts,
-                             recorder.overflows), flush=True)
 
+                pending.append(audio)
+                if len(pending) > max_pending:
+                    pending.pop(0)          # защита от бесконечного буфера
+
+                engine = state["engine"]
+                if engine is None:
+                    continue                # модель ещё греется: звук не теряется, а копится
+
+                while pending:
+                    item = pending.pop(0)
+                    try:
+                        delta = await loop.run_in_executor(None, engine.feed, item)
+                    except Exception as exc:
+                        print("FEED_ERROR %s" % exc, flush=True)
+                        await send({"type": "error", "text": "распознавание: %s" % exc})
+                        state["recording"] = False
+                        return
+                    packets += 1
+                    audio_seconds += item.size / float(SAMPLE_RATE)
+                    if delta:
+                        state["raw"] += delta
+                        await send({"type": "partial", "text": dictionary.apply(state["raw"])})
+                    if packets % 100 == 0:
+                        print("WS_STATS packets=%d audio=%.0f s text=%d restarts=%d overflows=%d"
+                              % (packets, audio_seconds, len(state["raw"]), restarts,
+                                 recorder.overflows), flush=True)
+
+        pump_task = None
+        load_task = None
         try:
-            pump_task = None
             while True:
                 raw = await ws.receive_text()
                 try:
@@ -599,48 +637,56 @@ def build_app(holder, get_device, dictionary_path):
                 if cmd == "ping":
                     await send({"type": "pong"})
                 elif cmd == "start":
-                    if recording:
+                    if state["recording"]:
                         await send({"type": "started"})
                         continue
+                    state["raw"] = ""
                     try:
-                        engine = await loop.run_in_executor(None, holder.get)
-                        engine.reset()
-                    except Exception as exc:
-                        await send({"type": "error", "text": "модель: %s" % exc})
-                        continue
-                    raw_text = ""
-                    try:
-                        recorder.start()
+                        recorder.start()          # микрофон открываем СРАЗУ
                     except Exception as exc:
                         await send({"type": "error", "text": "микрофон: %s" % exc})
                         continue
-                    recording = True
+                    state["recording"] = True
                     pump_task = asyncio.create_task(pump())
-                    await send({"type": "started"})
+                    if holder.loaded:
+                        try:
+                            engine = await loop.run_in_executor(None, holder.get)
+                            engine.reset()
+                        except Exception as exc:
+                            await send({"type": "error", "text": "модель: %s" % exc})
+                            continue
+                        state["engine"] = engine
+                        await send({"type": "started"})
+                    else:
+                        await send({"type": "warming"})
+                        load_task = asyncio.create_task(load_engine())
                 elif cmd in ("stop", "cancel"):
-                    if not recording:
+                    if not state["recording"]:
                         await send({"type": "final", "text": ""})
                         continue
-                    recording = False
+                    state["recording"] = False
                     if pump_task is not None:
                         await asyncio.gather(pump_task, return_exceptions=True)
                         pump_task = None
                     await asyncio.sleep(0.1)      # хвост очереди успевает уйти
                     recorder.stop()
+                    engine = state["engine"]
                     if cmd == "stop" and engine is not None:
                         tail = await loop.run_in_executor(None, engine.flush)
                         if tail:
-                            raw_text += tail
+                            state["raw"] += tail
                     holder.touch()
-                    final_text = "" if cmd == "cancel" else dictionary.apply(raw_text)
+                    final_text = "" if cmd == "cancel" else dictionary.apply(state["raw"])
                     await send({"type": "final", "text": final_text})
-                    raw_text = ""
+                    state["raw"] = ""
         except Exception:
             pass
         finally:
-            recording = False
+            state["recording"] = False
             recorder.stop()
-
+            for task in (pump_task, load_task):
+                if task is not None and not task.done():
+                    task.cancel()
 
     @app.get("/devices")
     async def devices():
