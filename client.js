@@ -929,6 +929,9 @@ window.__ModuleLoader__.load({
       const inputRef = React.useRef(null)
       const pollRef = React.useRef(null)
       const [pos, setPos] = React.useState(null)   // null = угол по умолчанию
+      const [now, setNow] = React.useState(Date.now())
+      const [finalElapsed, setFinalElapsed] = React.useState(0)
+      const startedRef = React.useRef(Date.now())
       const [sendToChat, setSendToChat] = React.useState(true)
       const [polish, setPolish] = React.useState(() => {
         try {
@@ -957,6 +960,12 @@ window.__ModuleLoader__.load({
         event.preventDefault()
         event.stopPropagation()
       }
+
+      React.useEffect(() => {
+        if (!busy) return undefined
+        const timer = setInterval(() => setNow(Date.now()), 1000)
+        return () => clearInterval(timer)
+      }, [busy])
 
       React.useEffect(() => {
         const move = event => {
@@ -1004,6 +1013,8 @@ window.__ModuleLoader__.load({
               if (data.state === 'done' || data.state === 'error' || data.state === 'cancelled') {
                 stopPoll()
                 setBusy(false)
+                const startMs = data.created ? data.created * 1000 : startedRef.current
+                setFinalElapsed(Math.max(0, Math.floor((Date.now() - startMs) / 1000)))
                 if (data.state === 'done') notify(actions, 'info', 'расшифровка готова')
                 if (data.state === 'error') notify(actions, 'error', 'расшифровка: ' + (data.error || 'ошибка'))
               }
@@ -1064,6 +1075,8 @@ window.__ModuleLoader__.load({
         setFile(picked)
         setBusy(true)
         setJob(null)
+        setFinalElapsed(0)
+        startedRef.current = Date.now()
         const query = new URLSearchParams({
           name: picked.name,
           speakers: speakers === 'auto' ? '-1' : speakers,
@@ -1134,6 +1147,16 @@ window.__ModuleLoader__.load({
 
       if (!open) return button
 
+      const formatDuration = seconds => {
+        const total = Math.max(0, Math.floor(seconds))
+        const hours = Math.floor(total / 3600)
+        const minutes = Math.floor((total % 3600) / 60)
+        const rest = String(total % 60).padStart(2, '0')
+        return hours > 0 ? hours + ':' + String(minutes).padStart(2, '0') + ':' + rest
+                         : minutes + ':' + rest
+      }
+      const startMs = job && job.created ? job.created * 1000 : startedRef.current
+      const elapsed = Math.max(0, Math.floor(((busy ? now : Date.now()) - startMs) / 1000))
       const progress = job && typeof job.progress === 'number' ? job.progress : 0
       const stageRaw = job ? (job.stage || '') : (busy ? 'отправка файла…' : '')
       const stage = stageRaw ? stageRaw.charAt(0).toUpperCase() + stageRaw.slice(1) : ''
@@ -1254,7 +1277,7 @@ window.__ModuleLoader__.load({
         stage || busy
           ? h('div', { style: { marginBottom: 10 } },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#4b5563', marginBottom: 4 } },
-                h('span', null, stage || 'работаю…'),
+                h('span', null, (stage || 'Работаю…') + (busy ? '  ·  прошло ' + formatDuration(elapsed) : '')),
                 h('span', null, progress + '%')),
               h('div', { style: { height: 6, borderRadius: 3, background: '#e6e9e4', overflow: 'hidden' } },
                 h('div', { style: { width: progress + '%', height: '100%', background: '#2e8b75', transition: 'width .3s' } })),
@@ -1272,7 +1295,8 @@ window.__ModuleLoader__.load({
         job && job.result
           ? h('div', null,
               h('div', { style: { fontSize: 11, color: '#6b7280', marginBottom: 6 } },
-                'длительность: ' + job.result.duration + ' с · реплик: ' + rows.length),
+                'длительность: ' + job.result.duration + ' с · реплик: ' + rows.length +
+                (finalElapsed ? ' · обработано за ' + formatDuration(finalElapsed) : '')),
               job.result.saved
                 ? h('div', { style: { fontSize: 10.5, color: '#8b93a1', marginBottom: 6, wordBreak: 'break-all' } },
                     'сохранено: ' + job.result.saved)
