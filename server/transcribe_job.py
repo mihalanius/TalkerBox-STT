@@ -107,18 +107,30 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
                                       speaker_name(row["speaker"], names), row["text"])
                 for row in rows)
             payload = {"segments": rows, "text": text, "duration": round(duration, 1),
-                       "diarization": warning is None, "solo": False}
+                       "diarization": warning is None, "solo": False,
+                       "timed": text}
+        rows = payload.get("segments") or []
+        payload["labels"] = len({row.get("speaker") for row in rows})
+        payload["speech"] = round(sum(max(0.0, float(row.get("end", 0)) - float(row.get("start", 0)))
+                                      for row in rows), 1)
+        payload["gaps"] = find_gaps(rows, duration)
+        payload["input_name"] = original_name or os.path.basename(path)
+
         saved = save_result(config, original_name or os.path.basename(path), payload)
         if saved:
             payload["saved"] = saved
+            payload["saved_json"] = os.path.splitext(saved)[0] + ".json"
             if payload.get("timed"):
                 payload["saved_timed"] = os.path.splitext(saved)[0] + " (тайм-коды).txt"
-        rules = config.get("rules_path")
-        if rules and os.path.exists(rules):
-            payload["rules"] = os.path.abspath(rules)
+        for key, config_key in (("rules", "rules_path"), ("asr_rules", "asr_rules_path"),
+                                ("instructions", "agent_path")):
+            value = config.get(config_key)
+            if value and os.path.exists(value):
+                payload[key] = os.path.abspath(value)
         if media_path:
             payload["media"] = os.path.abspath(media_path)
             payload["media_name"] = safe_name(original_name or "видео") + os.path.splitext(media_path)[1]
+            payload["media_ttl_min"] = int(config.get("media_ttl_min", 5))
             try:
                 with open(os.path.join(os.path.dirname(media_path), "ready"), "w", encoding="utf-8") as marker:
                     marker.write(str(time.time()))
@@ -218,6 +230,25 @@ BLOCK_SECONDS = 15
 
 def format_time(seconds):
     return "%d:%02d" % (int(seconds) // 60, int(seconds) % 60)
+
+
+def find_gaps(rows, duration, min_len=15.0):
+    """Участки записи, куда не попала ни одна реплика: движок теряет речь на стыках."""
+    gaps = []
+    cursor = 0.0
+    for row in sorted(rows, key=lambda item: float(item.get("start") or 0)):
+        start = float(row.get("start") or 0)
+        end = float(row.get("end") or start)
+        if start - cursor >= min_len:
+            gaps.append({"start": round(cursor, 1), "end": round(start, 1),
+                         "seconds": round(start - cursor, 1),
+                         "span": "%s–%s" % (format_time(cursor), format_time(start))})
+        cursor = max(cursor, end)
+    if duration - cursor >= min_len:
+        gaps.append({"start": round(cursor, 1), "end": round(duration, 1),
+                     "seconds": round(duration - cursor, 1),
+                     "span": "%s–%s" % (format_time(cursor), format_time(duration))})
+    return gaps
 
 
 def transcribe_solo(config, samples, send):

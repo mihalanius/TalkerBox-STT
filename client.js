@@ -1151,6 +1151,59 @@ window.__ModuleLoader__.load({
       const polishRef = React.useRef(true)
       polishRef.current = polish
 
+      // Сообщение агенту — единственное, что он видит гарантированно. Все пути
+      // приходят из результата задачи сервиса, ничего не хардкодим.
+      // ---- agent message (начало) ----
+      const AGENT_DEFAULT_FORMAT = 'docx'
+      const fmtClock = seconds => {
+        const total = Math.max(0, Math.round(Number(seconds) || 0))
+        return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0')
+      }
+
+      const buildTranscriptMessage = (result, source, options) => {
+        const opts = options || {}
+        const gaps = Array.isArray(result.gaps) ? result.gaps : []
+        const labels = Number(result.labels || 0)
+        const rows = []
+        rows.push('Задача: расшифровка готова — собери из неё финальный документ.')
+        rows.push('')
+        if (source) rows.push('Источник: ' + source)
+        rows.push('Текст: ' + (result.saved || '(файл не сохранён, текст ниже)'))
+        if (result.saved_json) rows.push('Сегменты (точные секунды): ' + result.saved_json)
+        rows.push(result.saved_timed
+          ? 'Тайм-коды: ' + result.saved_timed
+          : 'Тайм-коды: внутри текста, формат [м:сс] перед каждой репликой')
+        rows.push(result.media
+          ? 'Звук: ' + result.media + ' (копия плагина, удаляется через ' +
+            Number(result.media_ttl_min || 5) + ' мин после готовности)'
+          : 'Звук: плагин его не хранит — исходник остался у пользователя, ' +
+            'MP3 сохраняется вручную кнопкой «Сохранить звук в MP3»')
+        rows.push('Режим: ' + (opts.polish
+          ? 'вычитка распознавания + правка по правилам редактуры'
+          : 'вычитка распознавания; стилистическую правку не делать'))
+        rows.push('Формат: ' + (opts.format || AGENT_DEFAULT_FORMAT) +
+          ' (pdf или html — только если пользователь попросил)')
+        if (result.instructions) {
+          rows.push('')
+          rows.push('Инструкция: ' + result.instructions + ' — прочитай этот файл до начала работы.')
+        }
+        if (result.rules) rows.push('Правила редактуры: ' + result.rules)
+        if (result.asr_rules) rows.push('Правила вычитки: ' + result.asr_rules)
+        const covered = Number(result.duration) > 0
+          ? Math.min(100, Math.round(100 * Number(result.speech || 0) / Number(result.duration)))
+          : 0
+        const shown = gaps.slice(0, 6).map(gap => gap.span).join(', ')
+        rows.push('Сводка: ' + fmtClock(result.duration) + ' записи, в репликах ' +
+          fmtClock(result.speech) + ' (' + covered + '%)' +
+          ', пропусков > 15 с: ' + gaps.length +
+          (gaps.length ? ' (' + shown + (gaps.length > 6 ? ' и ещё ' + (gaps.length - 6) : '') + ')' : '') +
+          ', меток спикера: ' + labels + ' — это число меток движка, а не людей')
+        rows.push('')
+        rows.push('Начало текста:')
+        return rows.join('\n')
+      }
+      // ---- agent message (конец) ----
+
       const sendTranscriptToChat = data => {
         if (!actions) return
         const result = data.result || {}
@@ -1158,26 +1211,13 @@ window.__ModuleLoader__.load({
         if (!body) return
         const limit = 12000
         const cut = body.length > limit
-        const solo = Boolean(result.solo)
-        const lint = polishRef.current
-        const header = 'Расшифровка файла «' + data.file + '» (' +
-          Math.round((result.duration || 0) / 60) + ' мин' +
-          (solo ? ', один голос' : ', спикеров: ' + (data.speakers || 1)) + ').' +
-          (result.saved ? '\nФайл: ' + result.saved : '') +
-          (result.saved_timed ? '\nТайм-коды: ' + result.saved_timed : '') +
-          (result.rules ? '\nПравила редактуры: ' + result.rules : '') +
-          '\nРежим: ' + (lint ? 'править по правилам русского языка' : 'без правок, только оформление') +
-          '\n\n' +
-          (lint
-            ? 'Прочитай файл целиком и оформи его в Word (docx): раздели перегруженные предложения ' +
-              'по правилам из файла, расставь знаки, убери слова-паразиты и повторы, поправь имена, ' +
-              'разбей на абзацы и смысловые блоки. '
-            : 'Прочитай файл целиком и оформи его в Word (docx), НЕ меняя текст: только абзацы ' +
-              'и аккуратная вёрстка. ') +
-          'В содержании у каждой главы укажи тайм-код начала — возьми его из файла с тайм-кодами. ' +
-          'Первую главу начинай сразу под содержанием, без разрыва страницы.\n\n'
         const preview = body.length > 600 ? body.slice(0, 600) + '\n… (дальше в файле)' : body
-        const message = result.saved ? header + 'Начало текста:\n' + preview : header + body.slice(0, limit)
+        const header = buildTranscriptMessage(result, data.file || result.input_name, {
+          polish: polishRef.current,
+        })
+        const message = result.saved
+          ? header + '\n' + preview
+          : header + '\n' + body.slice(0, limit) + (cut ? '\n… (обрезано)' : '')
         try {
           actions.setDraft(message)
           if (actions.focus) actions.focus()

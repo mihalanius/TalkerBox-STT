@@ -793,17 +793,24 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                     task.cancel()
 
     def find_ffmpeg():
+        # Порядок важен для переносимой установки: сначала ffmpeg внутри плагина,
+        # затем системный PATH, и только потом пути разработчика.
         candidates = [
             os.path.join(BASE_DIR, "..", "tools", "ffmpeg.exe"),
+            os.path.join(BASE_DIR, "..", "tools", "ffmpeg"),
             os.path.join(BASE_DIR, "..", "..", "tools", "ffmpeg.exe"),
-            r"D:\OpenCode_Arhive\Declick_gui_v1.01_Portable\ffmpeg\ffmpeg.exe",
-            r"D:\OpenCode_Arhive\Voice Studio\tools\ffmpeg.exe",
         ]
         for path in candidates:
             if os.path.exists(path):
                 return os.path.abspath(path)
         found = shutil.which("ffmpeg")
-        return found
+        if found:
+            return found
+        for path in (r"D:\OpenCode_Arhive\Declick_gui_v1.01_Portable\ffmpeg\ffmpeg.exe",
+                     r"D:\OpenCode_Arhive\Voice Studio\tools\ffmpeg.exe"):
+            if os.path.exists(path):
+                return path
+        return None
 
     jobs = JobManager({
         "model_dir": model_dir or DEFAULT_MODEL,
@@ -813,7 +820,10 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         "threads": 2,
         "output_dir": os.path.join(BASE_DIR, "..", "transcripts"),
         "rules_path": os.path.join(BASE_DIR, "..", "editorial", "rules.ru.json"),
+        "asr_rules_path": os.path.join(BASE_DIR, "..", "editorial", "asr.ru.md"),
+        "agent_path": os.path.join(BASE_DIR, "..", "docs", "AGENT.md"),
         "media_dir": os.path.join(BASE_DIR, "..", "cache", "media"),
+        "media_ttl_min": 5,
     })
 
     @app.post("/transcribe/upload")
@@ -911,6 +921,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         """Удаляет скачанные файлы через 5 минут и следит за размером расшифровок."""
         folder = os.path.join(BASE_DIR, "..", "cache", "media")
         transcripts = os.path.join(BASE_DIR, "..", "transcripts")
+        ttl = max(1, int(jobs.config.get("media_ttl_min", 5))) * 60
         while True:
             try:
                 if os.path.isdir(folder):
@@ -922,7 +933,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                         if not os.path.exists(marker):
                             continue
                         try:
-                            if time.time() - os.path.getmtime(marker) > 300:
+                            if time.time() - os.path.getmtime(marker) > ttl:
                                 shutil.rmtree(full, ignore_errors=True)
                         except OSError:
                             pass

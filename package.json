@@ -19,7 +19,8 @@
     "server",
     "vocabularies",
     "editorial",
-    "models"
+    "models",
+    "tools"
   ],
   "dsh": {
     "bundle": {
