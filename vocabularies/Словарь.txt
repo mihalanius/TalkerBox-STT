@@ -54,3 +54,7 @@ CHAT_CONTEXT.md - чат контекст мд
 Device - девайс
 
 Audio - Аудио
+
+Contex.md - контекст MD, контекст ND
+
+сделай - Сделано

@@ -157,6 +157,9 @@ window.__ModuleLoader__.load({
       const openRef = React.useRef(null)
       const stopRef = React.useRef(null)
       const startRef = React.useRef(null)
+      const prevDraftRef = React.useRef('')      // черновик на прошлом рендере
+      const submittedRef = React.useRef(false)   // сообщение отправлено во время записи
+      const stopIntentRef = React.useRef(false)  // остановку уже начали сами
       const dictationRef = React.useRef(false)   // в поле есть текст, вставленный диктовкой
       const dictOpenRef = React.useRef(false)
       const recordingRef = React.useRef(false)
@@ -398,6 +401,9 @@ window.__ModuleLoader__.load({
       const start = () => {
         if (busy || recording) return
         setBusy(true)
+        submittedRef.current = false
+        stopIntentRef.current = false
+        prevDraftRef.current = typeof draft === 'string' ? draft : ''
         closingRef.current = false
         baseRef.current = (draft || '').trimEnd()
         textRef.current = ''
@@ -443,6 +449,7 @@ window.__ModuleLoader__.load({
           } catch {
             return
           }
+          if (submittedRef.current && message.type !== 'final') return
           if (message.type === 'warming') {
             setPhase('warming')
           } else if (message.type === 'started') {
@@ -450,8 +457,10 @@ window.__ModuleLoader__.load({
           } else if (message.type === 'partial') {
             writeText(message.text || '')
           } else if (message.type === 'final') {
-            const finalText = message.text || textRef.current
-            if (finalText !== textRef.current) writeText(finalText)
+            if (!submittedRef.current) {
+              const finalText = message.text || textRef.current
+              if (finalText !== textRef.current) writeText(finalText)
+            }
             finish()
           } else if (message.type === 'notice') {
             notify(actions, 'info', message.text || '')
@@ -462,6 +471,7 @@ window.__ModuleLoader__.load({
       }
 
       const stop = () => {
+        stopIntentRef.current = true
         const socket = socketRef.current
         try {
           if (socket) socket.send(JSON.stringify({ cmd: 'stop' }))
@@ -474,6 +484,26 @@ window.__ModuleLoader__.load({
       dictOpenRef.current = dictOpen
       recordingRef.current = recording
       draftRef.current = typeof draft === 'string' ? draft : ''
+
+      // Отправка сообщения (поле опустело) обрывает диктовку, чтобы остаток
+      // распознавания не дописался уже в следующее сообщение.
+      React.useEffect(() => {
+        const current = typeof draft === 'string' ? draft : ''
+        const previous = prevDraftRef.current
+        prevDraftRef.current = current
+        if (!recording || stopIntentRef.current) return
+        if (previous.trim() !== '' && current.trim() === '') {
+          stopIntentRef.current = true
+          submittedRef.current = true
+          const socket = socketRef.current
+          try {
+            if (socket) socket.send(JSON.stringify({ cmd: 'cancel' }))
+          } catch {
+            finish()
+          }
+          notify(actions, 'info', 'сообщение отправлено — диктовка остановлена')
+        }
+      }, [draft, recording, actions])
 
       // Enter во время записи — стоп без мыши. Повторный Enter отправит сообщение штатно.
       React.useEffect(() => {
