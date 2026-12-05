@@ -738,6 +738,7 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         "ffmpeg": find_ffmpeg(),
         "threads": 2,
         "output_dir": os.path.join(BASE_DIR, "..", "transcripts"),
+        "rules_path": os.path.join(BASE_DIR, "..", "editorial", "rules.ru.json"),
     })
 
     @app.post("/transcribe/upload")

@@ -81,6 +81,9 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
         saved = save_result(config, original_name or os.path.basename(path), payload)
         if saved:
             payload["saved"] = saved
+        rules = config.get("rules_path")
+        if rules and os.path.exists(rules):
+            payload["rules"] = os.path.abspath(rules)
         send(result=payload, stage="готово", progress=100)
     except Exception as exc:
         events.put({"error": str(exc)[:400]})
