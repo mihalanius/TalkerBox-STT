@@ -920,6 +920,37 @@ window.__ModuleLoader__.load({
       const [dragging, setDragging] = React.useState(false)
       const inputRef = React.useRef(null)
       const pollRef = React.useRef(null)
+      const [pos, setPos] = React.useState(null)   // null = угол по умолчанию
+      const dragRef = React.useRef(null)
+
+      // перетаскивание панели за заголовок
+      const startDrag = event => {
+        const panel = event.currentTarget.parentElement
+        if (!panel) return
+        const rect = panel.getBoundingClientRect()
+        dragRef.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top }
+        setPos({ x: rect.left, y: rect.top })
+        event.preventDefault()
+      }
+
+      React.useEffect(() => {
+        const move = event => {
+          const drag = dragRef.current
+          if (!drag) return
+          const width = 430
+          setPos({
+            x: Math.max(8, Math.min(window.innerWidth - width - 8, event.clientX - drag.dx)),
+            y: Math.max(8, Math.min(window.innerHeight - 120, event.clientY - drag.dy)),
+          })
+        }
+        const up = () => { dragRef.current = null }
+        window.addEventListener('mousemove', move)
+        window.addEventListener('mouseup', up)
+        return () => {
+          window.removeEventListener('mousemove', move)
+          window.removeEventListener('mouseup', up)
+        }
+      }, [])
 
       React.useEffect(() => () => {
         if (pollRef.current) clearInterval(pollRef.current)
@@ -1029,7 +1060,9 @@ window.__ModuleLoader__.load({
         role: 'dialog',
         'aria-label': 'Расшифровка файла',
         style: {
-          position: 'fixed', right: 77, bottom: 118, zIndex: 65, width: 430,
+          position: 'fixed',
+          ...(pos ? { left: pos.x, top: pos.y } : { right: 77, bottom: 118 }),
+          zIndex: 65, width: 430,
           maxHeight: '70vh', overflow: 'auto', padding: 14, borderRadius: 12,
           border: '1px solid rgba(0,0,0,.12)', background: 'rgba(252,252,250,.98)',
           color: '#1f2430', boxShadow: '0 12px 32px rgba(0,0,0,.18)',
@@ -1044,7 +1077,12 @@ window.__ModuleLoader__.load({
           if (dropped && dropped.length) startFile(dropped[0])
         },
       },
-        h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 } },
+        h('div', {
+          onMouseDown: startDrag,
+          title: 'Перетащите, чтобы подвинуть окно',
+          style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                   marginBottom: 10, cursor: 'grab', userSelect: 'none' },
+        },
           h('div', { style: { fontWeight: 600, fontSize: 13 } }, 'Расшифровка файла'),
           h('button', {
             type: 'button', onClick: () => setOpen(false),
