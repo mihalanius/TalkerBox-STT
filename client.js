@@ -919,31 +919,51 @@ window.__ModuleLoader__.load({
 
 
     function TimeField(props) {
-      const value = props.value || '00:00:00'
-      const parts = value.split(':')
-      const normalized = parts.length === 3 ? parts : ['00', '00', '00']
+      const [draft, setDraft] = React.useState(() => {
+        const parts = (props.value || '00:00:00').split(':')
+        return parts.length === 3 ? parts : ['00', '00', '00']
+      })
+      const lastEmit = React.useRef(props.value || '00:00:00')
       const refs = [React.useRef(null), React.useRef(null), React.useRef(null)]
+
+      React.useEffect(() => {
+        const incoming = props.value || '00:00:00'
+        if (incoming !== lastEmit.current) {
+          lastEmit.current = incoming
+          const parts = incoming.split(':')
+          setDraft(parts.length === 3 ? parts : ['00', '00', '00'])
+        }
+      }, [props.value])
 
       const emit = next => {
         const text = next.map(item => String(item || '0').padStart(2, '0').slice(-2)).join(':')
+        lastEmit.current = text
         props.onChange(text)
       }
 
       const change = (index, raw) => {
-        const digits = String(raw).replace(/\D/g, '').slice(-2)
-        const next = [...normalized]
+        const digits = String(raw).replace(/\D/g, '').slice(0, 2)
+        const next = [...draft]
         next[index] = digits
+        setDraft(next)
         emit(next)
         if (digits.length === 2 && index < 2 && refs[index + 1].current) {
           refs[index + 1].current.focus()
-          refs[index + 1].current.select()
         }
       }
 
+      const pad = index => {
+        const next = [...draft]
+        next[index] = String(next[index] || '0').padStart(2, '0').slice(-2)
+        setDraft(next)
+        emit(next)
+      }
+
       const step = (index, delta) => {
-        const next = [...normalized]
-        const number = (parseInt(next[index] || '0', 10) + delta + 60) % 60
+        const next = [...draft]
+        const number = ((parseInt(next[index] || '0', 10) || 0) + delta + 60) % 60
         next[index] = String(number).padStart(2, '0')
+        setDraft(next)
         emit(next)
       }
 
@@ -951,14 +971,14 @@ window.__ModuleLoader__.load({
         width: 26, height: 24, boxSizing: 'border-box', borderRadius: 5,
         border: '1px solid #dcdcd8', background: '#fff', padding: 0,
         textAlign: 'center', fontSize: 12, fontFamily: 'Consolas, monospace',
-        color: (normalized[index] || '00') === '00' ? '#8b93a1' : '#1f2430',
+        color: (draft[index] || '00') === '00' ? '#8b93a1' : '#1f2430',
       })
 
       return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 2 } },
         [0, 1, 2].map(index => h('span', { key: index, style: { display: 'inline-flex', alignItems: 'center' } },
           h('input', {
             ref: refs[index],
-            value: normalized[index] || '00',
+            value: draft[index] || '',
             inputMode: 'numeric',
             maxLength: 2,
             placeholder: '00',
@@ -966,10 +986,11 @@ window.__ModuleLoader__.load({
             onChange: event => change(index, event.target.value),
             onFocus: event => event.target.select(),
             onClick: event => event.target.select(),
+            onBlur: () => pad(index),
             onKeyDown: event => {
               if (event.key === 'ArrowUp') { event.preventDefault(); step(index, 1) }
               if (event.key === 'ArrowDown') { event.preventDefault(); step(index, -1) }
-              if (event.key === 'Backspace' && !normalized[index] && index > 0 && refs[index - 1].current) {
+              if (event.key === 'Backspace' && !draft[index] && index > 0 && refs[index - 1].current) {
                 refs[index - 1].current.focus()
               }
             },
