@@ -906,7 +906,7 @@ window.__ModuleLoader__.load({
     function CassetteIcon() {
       return h(
         'svg',
-        { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true,
+        { viewBox: '0 0 16 16', width: 19, height: 19, 'aria-hidden': true,
           style: { display: 'block', pointerEvents: 'none' } },
         h('rect', { x: 1.3, y: 2.6, width: 13.4, height: 10.8, rx: 2,
           fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }),
