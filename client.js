@@ -964,6 +964,8 @@ window.__ModuleLoader__.load({
             placeholder: '00',
             style: styleFor(index),
             onChange: event => change(index, event.target.value),
+            onFocus: event => event.target.select(),
+            onClick: event => event.target.select(),
             onKeyDown: event => {
               if (event.key === 'ArrowUp') { event.preventDefault(); step(index, 1) }
               if (event.key === 'ArrowDown') { event.preventDefault(); step(index, -1) }
