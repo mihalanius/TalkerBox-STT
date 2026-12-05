@@ -976,7 +976,11 @@ window.__ModuleLoader__.load({
             placeholder: '00',
             style: styleFor(index),
             onChange: event => change(index, event.target.value),
-            onFocus: event => event.target.select(),
+            onFocus: () => {
+              const next = [...draft]
+              next[index] = ''
+              setDraft(next)
+            },
             onClick: event => event.target.select(),
             onBlur: () => pad(index),
             onKeyDown: event => {
