@@ -756,11 +756,11 @@ window.__ModuleLoader__.load({
           ? 'Windows переключила микрофон на: ' + windowsDefault.name + '. Сейчас используется: ' +
             (selectedMic ? selectedMic.name : 'не выбран')
           : 'Микрофон TalkerBox STT (цвет и метка — какое устройство выбрано)'
-      const widestLabel = mics.reduce((longest, item) => {
-        const label = micLabel(item.name) + (item.default ? '  (по умолчанию)' : '')
-        return Math.max(longest, label.length)
-      }, 0)
-      const selectWidth = Math.min(280, Math.max(120, Math.round(widestLabel * 6.1) + 34))
+            + (windowsDefault ? '. По умолчанию в Windows: ' + micLabel(windowsDefault.name) : '')
+      const widestLabel = mics.reduce((longest, item) =>
+        Math.max(longest, micLabel(item.name).length), 0)
+      // эмодзи-метка + отступы + стрелка списка
+      const selectWidth = Math.min(280, Math.max(96, Math.round(widestLabel * 6.1) + 52))
       const micSelect = mics.length > 1
         ? h('select', {
             title: selectTitle,
@@ -781,7 +781,7 @@ window.__ModuleLoader__.load({
               key: item.index,
               value: String(item.index),
               style: { background: color.bg, color: color.fg },
-            }, color.mark + ' ' + micLabel(item.name) + (item.default ? '  (по умолчанию)' : ''))
+            }, color.mark + ' ' + micLabel(item.name))
           }))
         : null
 
