@@ -1362,9 +1362,8 @@ window.__ModuleLoader__.load({
               color: busy || !link.trim() ? '#8b93a1' : '#fff', cursor: 'pointer', fontSize: 11.5 },
           }, 'Распознать')),
 
-        h('div', { style: { fontSize: 11, color: '#6b7280', marginBottom: 4 } },
-          'Распознать фрагмент с'),
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'nowrap' } },
+          h('span', { style: { fontSize: 11, color: '#6b7280', whiteSpace: 'nowrap' } }, 'Распознать фрагмент с'),
           h(TimeField, { value: rangeFrom, onChange: setRangeFrom }),
           h('span', { style: { fontSize: 11, color: '#6b7280' } }, 'по'),
           h(TimeField, { value: rangeTo, onChange: setRangeTo })),
