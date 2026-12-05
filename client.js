@@ -917,6 +917,63 @@ window.__ModuleLoader__.load({
       )
     }
 
+
+    function TimeField(props) {
+      const value = props.value || '00:00:00'
+      const parts = value.split(':')
+      const normalized = parts.length === 3 ? parts : ['00', '00', '00']
+      const refs = [React.useRef(null), React.useRef(null), React.useRef(null)]
+
+      const emit = next => {
+        const text = next.map(item => String(item || '0').padStart(2, '0').slice(-2)).join(':')
+        props.onChange(text)
+      }
+
+      const change = (index, raw) => {
+        const digits = String(raw).replace(/\D/g, '').slice(-2)
+        const next = [...normalized]
+        next[index] = digits
+        emit(next)
+        if (digits.length === 2 && index < 2 && refs[index + 1].current) {
+          refs[index + 1].current.focus()
+          refs[index + 1].current.select()
+        }
+      }
+
+      const step = (index, delta) => {
+        const next = [...normalized]
+        const number = (parseInt(next[index] || '0', 10) + delta + 60) % 60
+        next[index] = String(number).padStart(2, '0')
+        emit(next)
+      }
+
+      const styleFor = {
+        width: 26, height: 24, boxSizing: 'border-box', borderRadius: 5,
+        border: '1px solid #dcdcd8', background: '#fff', padding: 0,
+        textAlign: 'center', fontSize: 12, fontFamily: 'Consolas, monospace',
+      }
+
+      return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 2 } },
+        [0, 1, 2].map(index => h('span', { key: index, style: { display: 'inline-flex', alignItems: 'center' } },
+          h('input', {
+            ref: refs[index],
+            value: normalized[index] || '00',
+            inputMode: 'numeric',
+            maxLength: 2,
+            placeholder: '00',
+            style: styleFor,
+            onChange: event => change(index, event.target.value),
+            onKeyDown: event => {
+              if (event.key === 'ArrowUp') { event.preventDefault(); step(index, 1) }
+              if (event.key === 'ArrowDown') { event.preventDefault(); step(index, -1) }
+              if (event.key === 'Backspace' && !normalized[index] && index > 0 && refs[index - 1].current) {
+                refs[index - 1].current.focus()
+              }
+            },
+          }),
+          index < 2 ? h('span', { style: { color: '#8b93a1', margin: '0 1px' } }, ':') : null)))
+    }
+
     function TranscribeButton(props) {
       const actions = props.inputActions
       const [open, setOpen] = React.useState(false)
@@ -926,8 +983,8 @@ window.__ModuleLoader__.load({
       const [title, setTitle] = React.useState('')
       const [tab, setTab] = React.useState('file')
       const [link, setLink] = React.useState('')
-      const [rangeFrom, setRangeFrom] = React.useState('')
-      const [rangeTo, setRangeTo] = React.useState('')
+      const [rangeFrom, setRangeFrom] = React.useState('00:00:00')
+      const [rangeTo, setRangeTo] = React.useState('00:00:00')
       const [soundOn, setSoundOn] = React.useState(() => {
         try {
           const stored = window.localStorage.getItem('talker.transcribe.sound')
@@ -1131,8 +1188,8 @@ window.__ModuleLoader__.load({
         startedRef.current = Date.now()
         const query = new URLSearchParams({
           url,
-          start: rangeFrom.trim(),
-          end: rangeTo.trim(),
+          start: rangeFrom === '00:00:00' ? '' : rangeFrom,
+          end: rangeTo === '00:00:00' ? '' : rangeTo,
           speakers: speakers === 'auto' ? '-1' : speakers,
           names: names.trim(),
           title: title.trim(),
@@ -1288,29 +1345,13 @@ window.__ModuleLoader__.load({
         tab === 'link' ? h('div', null,
         h('div', { style: { fontSize: 11, color: '#6b7280', marginBottom: 4 } },
           'Ссылка на видео (YouTube, Rutube)'),
-        h('div', { style: { display: 'flex', gap: 6, marginBottom: 8 } },
+        h('div', { style: { display: 'flex', gap: 6, marginBottom: 6 } },
           h('input', {
             value: link,
             onChange: event => setLink(event.target.value),
             placeholder: 'https://…',
             style: { flex: 1, minWidth: 0, height: 26, boxSizing: 'border-box', borderRadius: 7,
               border: '1px solid #dcdcd8', background: '#fff', padding: '0 7px', fontSize: 12 },
-          }),
-          h('input', {
-            value: rangeFrom,
-            onChange: event => setRangeFrom(event.target.value),
-            placeholder: 'с 0:00',
-            title: 'Начало фрагмента',
-            style: { width: 62, height: 26, boxSizing: 'border-box', borderRadius: 7,
-              border: '1px solid #dcdcd8', background: '#fff', padding: '0 5px', fontSize: 11 },
-          }),
-          h('input', {
-            value: rangeTo,
-            onChange: event => setRangeTo(event.target.value),
-            placeholder: 'по 5:00',
-            title: 'Конец фрагмента',
-            style: { width: 62, height: 26, boxSizing: 'border-box', borderRadius: 7,
-              border: '1px solid #dcdcd8', background: '#fff', padding: '0 5px', fontSize: 11 },
           }),
           h('button', {
             type: 'button',
@@ -1319,7 +1360,13 @@ window.__ModuleLoader__.load({
             style: { height: 26, padding: '0 10px', borderRadius: 7, border: '1px solid #2e8b75',
               background: busy || !link.trim() ? '#dfe4e0' : '#2e8b75',
               color: busy || !link.trim() ? '#8b93a1' : '#fff', cursor: 'pointer', fontSize: 11.5 },
-          }, 'Ссылка'))) : null,
+          }, 'Ссылка')),
+
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 } },
+          h('span', { style: { fontSize: 11, color: '#6b7280' } }, 'С'),
+          h(TimeField, { value: rangeFrom, onChange: setRangeFrom }),
+          h('span', { style: { fontSize: 11, color: '#6b7280', marginLeft: 6 } }, 'По'),
+          h(TimeField, { value: rangeTo, onChange: setRangeTo }))) : null,
 
         h('label', { style: { display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 8 } },
           h('div', { style: { marginBottom: 3 } }, 'Название файла TXT после транскрибации'),
