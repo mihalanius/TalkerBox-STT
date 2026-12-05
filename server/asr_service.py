@@ -439,25 +439,44 @@ load();
 </script></body></html>"""
 
 def ask_save_path(default_name):
-    """Стандартный диалог «Сохранить как» Windows. Пустая строка — отмена."""
+    """Стандартный диалог «Сохранить как» Windows. Пустая строка — отмена.
+
+    Кириллица передаётся через файл в UTF-8: консоль PowerShell её портит.
+    """
     if not hasattr(os, "startfile"):
         return ""
-    escaped = default_name.replace("'", "''")
-    script = (
-        "Add-Type -AssemblyName System.Windows.Forms; "
-        "$d = New-Object System.Windows.Forms.SaveFileDialog; "
-        "$d.Filter = 'MP3 (*.mp3)|*.mp3'; "
-        "$d.Title = 'Сохранить в MP3'; "
-        "$d.FileName = '%s'; "
-        "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }"
-    ) % escaped
+    workdir = tempfile.mkdtemp(prefix="tb_save_")
+    script_path = os.path.join(workdir, "dialog.ps1")
+    result_path = os.path.join(workdir, "result.txt")
+    script = """$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.SaveFileDialog
+$dialog.Filter = 'MP3 (*.mp3)|*.mp3'
+$dialog.Title = 'Сохранить в MP3'
+$dialog.FileName = $env:TALKER_DEFAULT_NAME
+$dialog.OverwritePrompt = $true
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [System.IO.File]::WriteAllText($env:TALKER_RESULT_FILE, $dialog.FileName,
+    (New-Object System.Text.UTF8Encoding($false)))
+}
+"""
     try:
-        result = subprocess.run(
-            ["powershell", "-NoProfile", "-STA", "-Command", script],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
-        return (result.stdout or "").strip()
+        with open(script_path, "w", encoding="utf-8-sig", newline="\n") as fd:
+            fd.write(script)
+        env = dict(os.environ)
+        env["TALKER_DEFAULT_NAME"] = default_name
+        env["TALKER_RESULT_FILE"] = result_path
+        subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", script_path],
+            capture_output=True, timeout=600, env=env)
+        if os.path.exists(result_path):
+            with open(result_path, "r", encoding="utf-8") as fd:
+                return fd.read().strip()
     except Exception:
-        return ""
+        pass
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    return ""
 
 
 def build_app(holder, get_device, dictionary_path, model_dir=None):
