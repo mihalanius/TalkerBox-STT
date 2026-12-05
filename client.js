@@ -1180,7 +1180,7 @@ window.__ModuleLoader__.load({
           ...(pos ? { left: pos.x, top: pos.y } : { right: 77, bottom: 118 }),
           zIndex: 65, width: 430,
           maxHeight: '70vh', overflow: 'auto', padding: 14, borderRadius: 12,
-          border: '1px solid rgba(0,0,0,.12)', background: 'rgba(252,252,250,.98)',
+          border: '1px solid rgba(0,0,0,.12)', background: 'rgba(244,246,241,.98)',
           color: '#1f2430', boxShadow: '0 12px 32px rgba(0,0,0,.18)',
           font: '12px "Segoe UI", system-ui, sans-serif',
         },
