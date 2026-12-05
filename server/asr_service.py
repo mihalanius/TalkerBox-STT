@@ -17,9 +17,11 @@ WebSocket /stream (JSON-строки в обе стороны):
 import argparse
 import asyncio
 import gc
+import tempfile
 import json
 import os
 import queue
+import shutil
 import re
 import sys
 import threading
@@ -28,7 +30,10 @@ import wave
 
 import numpy as np
 
+from transcribe_job import JobManager
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DIARIZATION_DIR = os.path.join(BASE_DIR, "..", "models", "diarization")
 DEFAULT_MODEL = os.path.join(BASE_DIR, "..", "models", "GigaAM-v4-onnx")
 SAMPLE_RATE = 16000
 BLOCK = 1600                 # 100 мс
@@ -432,7 +437,7 @@ async function save() {
 load();
 </script></body></html>"""
 
-def build_app(holder, get_device, dictionary_path):
+def build_app(holder, get_device, dictionary_path, model_dir=None):
     from fastapi import FastAPI, Request, WebSocket
     from fastapi.responses import HTMLResponse
     from fastapi.middleware.cors import CORSMiddleware
@@ -704,6 +709,56 @@ def build_app(holder, get_device, dictionary_path):
                 if task is not None and not task.done():
                     task.cancel()
 
+    def find_ffmpeg():
+        candidates = [
+            os.path.join(BASE_DIR, "..", "tools", "ffmpeg.exe"),
+            os.path.join(BASE_DIR, "..", "..", "tools", "ffmpeg.exe"),
+            r"D:\OpenCode_Arhive\Voice Studio\tools\ffmpeg.exe",
+        ]
+        for path in candidates:
+            if os.path.exists(path):
+                return os.path.abspath(path)
+        found = shutil.which("ffmpeg")
+        return found
+
+    jobs = JobManager({
+        "model_dir": model_dir or DEFAULT_MODEL,
+        "seg_model": os.path.join(DIARIZATION_DIR, "model.int8.onnx"),
+        "emb_model": os.path.join(DIARIZATION_DIR, "nemo_en_titanet_small.onnx"),
+        "ffmpeg": find_ffmpeg(),
+        "threads": 2,
+    })
+
+    @app.post("/transcribe/upload")
+    async def transcribe_upload(request: Request, name: str = "", speakers: int = -1,
+                                names: str = ""):
+        suffix = os.path.splitext(name)[1] or ".bin"
+        handle, path = tempfile.mkstemp(prefix="tb_upload_", suffix=suffix)
+        try:
+            with os.fdopen(handle, "wb") as out:
+                async for chunk in request.stream():
+                    out.write(chunk)
+        except Exception as exc:
+            return JSONResponse({"error": "не удалось сохранить файл: %s" % exc}, status_code=400)
+        if os.path.getsize(path) == 0:
+            os.remove(path)
+            return JSONResponse({"error": "пустой файл"}, status_code=400)
+        names_list = [item.strip() for item in names.split(",")] if names else []
+        job = jobs.submit(path, original_name=name or os.path.basename(path),
+                          speakers=speakers, names=names_list, remove_after=True)
+        return {"ok": True, "job": job}
+
+    @app.get("/transcribe/status")
+    async def transcribe_status(id: str):
+        job = jobs.status(id)
+        if job is None:
+            return JSONResponse({"error": "задача не найдена"}, status_code=404)
+        return job
+
+    @app.post("/transcribe/cancel")
+    async def transcribe_cancel(id: str):
+        return {"ok": jobs.cancel(id)}
+
     @app.get("/devices")
     async def devices():
         try:
@@ -812,7 +867,7 @@ def main():
     threading.Thread(target=holder.idle_loop, args=(stop_event,), daemon=True).start()
 
     MIC_STATE["device"] = device
-    app = build_app(holder, lambda: MIC_STATE.get("device"), args.dictionary)
+    app = build_app(holder, lambda: MIC_STATE.get("device"), args.dictionary, args.model_dir)
     print("SERVICE_START http://%s:%d model=%s dict=%s (правил: %d)"
           % (args.host, args.port, args.model_dir, args.dictionary,
              Dictionary(args.dictionary).rules), flush=True)

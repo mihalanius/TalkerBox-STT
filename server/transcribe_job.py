@@ -1,0 +1,260 @@
+# -*- coding: utf-8 -*-
+"""Фоновая расшифровка файлов: ffmpeg → диаризация (sherpa-onnx) → ASR по сегментам.
+
+Задача выполняется в ОТДЕЛЬНОМ ПРОЦЕССЕ: распознавание занимает CPU на минуты и
+в потоке душило бы event loop сервиса (HTTP перестаёт отвечать). Прогресс и
+результат приходят через multiprocessing.Queue.
+"""
+import multiprocessing
+import os
+import queue
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+import wave
+
+import numpy as np
+
+SAMPLE_RATE = 16000
+CHUNK = int(SAMPLE_RATE * 0.32)
+MAX_JOBS = 20
+
+
+def read_wav_mono(path):
+    with wave.open(path, "rb") as fd:
+        if fd.getnchannels() != 1 or fd.getsampwidth() != 2:
+            raise ValueError("ожидался WAV 16-бит моно")
+        rate = fd.getframerate()
+        frames = fd.readframes(fd.getnframes())
+    if rate != SAMPLE_RATE:
+        raise ValueError("ожидался WAV 16 кГц, получен %d" % rate)
+    return np.frombuffer(frames, dtype="<i2")
+
+
+# --------------------------------------------------------------------------
+#  работа в дочернем процессе
+# --------------------------------------------------------------------------
+def worker_entry(config, path, speakers, names, events, remove_after):
+    """Точка входа дочернего процесса. Общается только через events (Queue)."""
+    workdir = tempfile.mkdtemp(prefix="tb_tr_")
+    try:
+        def send(**payload):
+            events.put(payload)
+
+        send(stage="подготовка аудио", progress=3)
+        wav_path = os.path.join(workdir, "audio.wav")
+        convert(config, path, wav_path)
+        samples = read_wav_mono(wav_path)
+        duration = len(samples) / float(SAMPLE_RATE)
+
+        send(stage="диаризация", progress=10, duration=round(duration, 1))
+        warning = None
+        try:
+            segments = diarize(config, samples, speakers)
+        except Exception as exc:
+            warning = "диаризация недоступна: %s" % exc
+            segments = [{"start": 0.0, "end": duration, "speaker": 0}]
+
+        send(stage="распознавание", progress=15,
+             speakers=len({seg["speaker"] for seg in segments}),
+             segments_total=len(segments), warning=warning)
+
+        rows = transcribe(config, samples, segments, send)
+        text = "\n".join(
+            "[%d:%02d] %s: %s" % (int(row["start"]) // 60, int(row["start"]) % 60,
+                                  speaker_name(row["speaker"], names), row["text"])
+            for row in rows)
+
+        send(result={"segments": rows, "text": text, "duration": round(duration, 1),
+                     "diarization": warning is None},
+             stage="готово", progress=100)
+    except Exception as exc:
+        events.put({"error": str(exc)[:400]})
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+        if remove_after:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        events.put({"finished": True})
+
+
+def speaker_name(speaker, names):
+    if names and 0 <= speaker < len(names) and str(names[speaker]).strip():
+        return str(names[speaker]).strip()
+    return "Спикер %d" % (speaker + 1)
+
+
+def convert(config, source, target):
+    ffmpeg = config.get("ffmpeg")
+    if not ffmpeg or not os.path.exists(ffmpeg):
+        raise RuntimeError("не найден ffmpeg")
+    subprocess.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                    "-i", source, "-ac", "1", "-ar", str(SAMPLE_RATE),
+                    "-sample_fmt", "s16", target], check=True, timeout=1800)
+
+
+def diarize(config, samples, speakers):
+    import sherpa_onnx
+
+    seg_model = config.get("seg_model")
+    emb_model = config.get("emb_model")
+    if not seg_model or not os.path.exists(seg_model):
+        raise RuntimeError("нет модели сегментации")
+    if not emb_model or not os.path.exists(emb_model):
+        raise RuntimeError("нет модели отпечатков")
+
+    threads = int(config.get("threads", 2))
+    diarization = sherpa_onnx.OfflineSpeakerDiarizationConfig(
+        segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
+            pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=seg_model),
+            num_threads=threads),
+        embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=emb_model, num_threads=threads),
+        clustering=sherpa_onnx.FastClusteringConfig(
+            num_clusters=int(speakers) if int(speakers) > 0 else -1, threshold=0.5),
+        min_duration_on=0.3,
+        min_duration_off=0.5,
+    )
+    diarizer = sherpa_onnx.OfflineSpeakerDiarization(diarization)
+    audio = samples.astype(np.float32) / 32768.0
+    result = diarizer.process(audio)
+    return [{"start": float(seg.start), "end": float(seg.end), "speaker": int(seg.speaker)}
+            for seg in result.sort_by_start_time()]
+
+
+def transcribe(config, samples, segments, send):
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from g4_onnx_engine import GigaAMv4Onnx
+
+    engine = GigaAMv4Onnx(config["model_dir"], 320, int(config.get("threads", 4)))
+    rows = []
+    total = max(1, len(segments))
+    for index, segment in enumerate(segments):
+        start = max(0, int(segment["start"] * SAMPLE_RATE))
+        end = int(segment["end"] * SAMPLE_RATE)
+        piece = samples[start:end]
+        if piece.size >= 4000:
+            engine.reset()
+            text = ""
+            for offset in range(0, piece.size, CHUNK):
+                text += engine.feed(piece[offset:offset + CHUNK])
+            text += engine.flush()
+            text = text.strip()
+            if text:
+                rows.append({"start": round(segment["start"], 1),
+                             "end": round(segment["end"], 1),
+                             "speaker": segment["speaker"],
+                             "text": text})
+        send(progress=15 + int(85 * (index + 1) / total))
+    return rows
+
+
+# --------------------------------------------------------------------------
+#  менеджер задач в сервисе
+# --------------------------------------------------------------------------
+class JobManager:
+    def __init__(self, config):
+        self.config = config
+        self.jobs = {}
+        self.lock = threading.Lock()
+
+    def submit(self, path, original_name="", speakers=-1, names=None, remove_after=False):
+        job_id = uuid.uuid4().hex[:12]
+        events = multiprocessing.Queue()
+        process = multiprocessing.Process(
+            target=worker_entry,
+            args=(self.config, path, speakers, names or [], events, remove_after),
+            daemon=True)
+        job = {
+            "id": job_id,
+            "state": "queued",
+            "stage": "в очереди",
+            "progress": 0,
+            "file": original_name or os.path.basename(path),
+            "created": time.time(),
+            "result": None,
+            "error": None,
+            "_events": events,
+            "_process": process,
+        }
+        with self.lock:
+            self.jobs[job_id] = job
+            self._trim()
+        process.start()
+        threading.Thread(target=self._pump, args=(job,), daemon=True).start()
+        return job_id
+
+    def status(self, job_id):
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if job is None:
+                return None
+            return {key: value for key, value in job.items() if not key.startswith("_")}
+
+    def cancel(self, job_id):
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if job is None:
+                return False
+            if job["state"] in ("queued", "running"):
+                job["state"] = "cancelled"
+                job["stage"] = "отменено"
+                process = job.get("_process")
+        if process is not None and process.is_alive():
+            process.terminate()
+        return True
+
+    def _trim(self):
+        if len(self.jobs) <= MAX_JOBS:
+            return
+        oldest = sorted(self.jobs.values(), key=lambda item: item["created"])[: len(self.jobs) - MAX_JOBS]
+        for item in oldest:
+            self.jobs.pop(item["id"], None)
+
+    def _pump(self, job):
+        events = job["_events"]
+        with self.lock:
+            if job["state"] != "cancelled":
+                job["state"] = "running"
+        while True:
+            try:
+                message = events.get(timeout=3600)
+            except queue.Empty:
+                self._finish(job, error="таймаут расшифровки")
+                return
+            finished = message.pop("finished", False)
+            with self.lock:
+                if job["state"] == "cancelled":
+                    if finished:
+                        return
+                    continue
+                if "error" in message:
+                    job["state"] = "error"
+                    job["stage"] = "ошибка"
+                    job["error"] = message["error"]
+                if "result" in message:
+                    job["result"] = message["result"]
+                for key, value in message.items():
+                    if key in ("stage", "progress", "warning", "speakers",
+                               "segments_total", "duration"):
+                        job[key] = value
+                if finished:
+                    if job["state"] == "running":
+                        job["state"] = "done"
+                        job["stage"] = "готово"
+                        job["progress"] = 100
+                    return
+
+    def _finish(self, job, error=None):
+        with self.lock:
+            if job["state"] in ("done", "error", "cancelled"):
+                return
+            job["state"] = "error" if error else "done"
+            job["stage"] = "ошибка" if error else "готово"
+            if error:
+                job["error"] = error
