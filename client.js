@@ -930,6 +930,7 @@ window.__ModuleLoader__.load({
       const pollRef = React.useRef(null)
       const [pos, setPos] = React.useState(null)   // null = угол по умолчанию
       const [sendToChat, setSendToChat] = React.useState(true)
+      const [polish, setPolish] = React.useState(true)   // править по правилам языка
       const sentRef = React.useRef('')             // id задачи, уже отправленной в чат
       const dragRef = React.useRef(null)
 
@@ -1006,6 +1007,8 @@ window.__ModuleLoader__.load({
 
       const sendToChatRef = React.useRef(true)
       sendToChatRef.current = sendToChat
+      const polishRef = React.useRef(true)
+      polishRef.current = polish
 
       const sendTranscriptToChat = data => {
         if (!actions) return
@@ -1015,16 +1018,23 @@ window.__ModuleLoader__.load({
         const limit = 12000
         const cut = body.length > limit
         const solo = Boolean(result.solo)
+        const lint = polishRef.current
         const header = 'Расшифровка файла «' + data.file + '» (' +
           Math.round((result.duration || 0) / 60) + ' мин' +
           (solo ? ', один голос' : ', спикеров: ' + (data.speakers || 1)) + ').' +
-          (result.saved ? '\nПолный текст: ' + result.saved : '') +
+          (result.saved ? '\nФайл: ' + result.saved : '') +
           (result.rules ? '\nПравила редактуры: ' + result.rules : '') +
-          '\n\nОтредактируй текст по правилам русского языка из файла правил:' +
-          ' раздели перегруженные предложения, расставь знаки, убери слова-паразиты и повторы,' +
-          ' разбей на абзацы и смысловые блоки, поправь имена; оформи профессионально' +
-          ' и сохрани в Word (docx).\n\n'
-        const message = header + (cut ? body.slice(0, limit) + '\n\n… (полный текст в файле)' : body)
+          '\nРежим: ' + (lint ? 'править по правилам русского языка' : 'без правок, только оформление') +
+          '\n\n' +
+          (lint
+            ? 'Прочитай файл целиком и оформи его в Word (docx): раздели перегруженные предложения ' +
+              'по правилам из файла, расставь знаки, убери слова-паразиты и повторы, поправь имена, ' +
+              'разбей на абзацы и смысловые блоки. '
+            : 'Прочитай файл целиком и оформи его в Word (docx), НЕ меняя текст: только абзацы ' +
+              'и аккуратная вёрстка. ') +
+          'Первую главу начинай сразу под содержанием, без разрыва страницы.\n\n'
+        const preview = body.length > 600 ? body.slice(0, 600) + '\n… (дальше в файле)' : body
+        const message = result.saved ? header + 'Начало текста:\n' + preview : header + body.slice(0, limit)
         try {
           actions.setDraft(message)
           if (actions.focus) actions.focus()
@@ -1209,6 +1219,17 @@ window.__ModuleLoader__.load({
             onChange: event => setSendToChat(event.target.checked),
           }),
           'Отправить в чат — агент оформит и сохранит в Word'),
+
+        h('label', {
+          style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10,
+                   fontSize: 11, color: '#4b5563', cursor: 'pointer' },
+        },
+          h('input', {
+            type: 'checkbox',
+            checked: polish,
+            onChange: event => setPolish(event.target.checked),
+          }),
+          'Править по правилам языка (иначе — только оформление)'),
 
         stage || busy
           ? h('div', { style: { marginBottom: 10 } },
