@@ -920,7 +920,7 @@ window.__ModuleLoader__.load({
     function TranscribeButton(props) {
       const actions = props.inputActions
       const [open, setOpen] = React.useState(false)
-      const [speakers, setSpeakers] = React.useState('auto')
+      const [speakers, setSpeakers] = React.useState('0')
       const [names, setNames] = React.useState('')
       const [file, setFile] = React.useState(null)
       const [job, setJob] = React.useState(null)
@@ -1014,8 +1014,10 @@ window.__ModuleLoader__.load({
         if (!body) return
         const limit = 12000
         const cut = body.length > limit
+        const solo = Boolean(result.solo)
         const header = 'Расшифровка файла «' + data.file + '» (' +
-          Math.round((result.duration || 0) / 60) + ' мин, спикеров: ' + (data.speakers || 1) + ').' +
+          Math.round((result.duration || 0) / 60) + ' мин' +
+          (solo ? ', один голос' : ', спикеров: ' + (data.speakers || 1)) + ').' +
           (result.saved ? '\nПолный текст: ' + result.saved : '') +
           '\n\nОтредактируй текст: раздели на абзацы и смысловые блоки, поправь пунктуацию и имена,' +
           ' оформи профессионально и сохрани в Word (docx).\n\n'
@@ -1181,8 +1183,9 @@ window.__ModuleLoader__.load({
               onChange: event => setSpeakers(event.target.value),
               style: { height: 26, borderRadius: 7, border: '1px solid #dcdcd8', background: '#fff', fontSize: 12 },
             },
-              ['auto', '2', '3', '4', '5', '6'].map(value =>
-                h('option', { key: value, value }, value === 'auto' ? 'авто' : value)))),
+              ['0', 'auto', '2', '3', '4', '5', '6'].map(value =>
+                h('option', { key: value, value },
+                  value === 'auto' ? 'авто' : value === '0' ? 'без спикеров' : value)))),
           h('label', { style: { flex: 1, minWidth: 0, fontSize: 11, color: '#6b7280' } },
             h('div', { style: { marginBottom: 3 } }, 'Имена через запятую (необязательно)'),
             h('input', {
@@ -1230,7 +1233,11 @@ window.__ModuleLoader__.load({
                 ? h('div', { style: { fontSize: 10.5, color: '#8b93a1', marginBottom: 6, wordBreak: 'break-all' } },
                     'сохранено: ' + job.result.saved)
                 : null,
-              h('div', { style: { maxHeight: 190, overflow: 'auto', border: '1px solid #e6e9e4', borderRadius: 8, padding: 8, background: '#fff' } },
+              job.result.solo
+                ? h('div', { style: { maxHeight: 190, overflow: 'auto', border: '1px solid #e6e9e4',
+                    borderRadius: 8, padding: 8, background: '#fff', whiteSpace: 'pre-wrap', lineHeight: 1.45 } },
+                    job.result.text)
+                : h('div', { style: { maxHeight: 190, overflow: 'auto', border: '1px solid #e6e9e4', borderRadius: 8, padding: 8, background: '#fff' } },
                 rows.slice(0, 60).map((row, index) =>
                   h('div', { key: index, style: { marginBottom: 5, lineHeight: 1.4 } },
                     h('span', { style: { color: '#2e8b75', fontWeight: 600, marginRight: 5 } },

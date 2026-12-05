@@ -50,26 +50,34 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
         samples = read_wav_mono(wav_path)
         duration = len(samples) / float(SAMPLE_RATE)
 
-        send(stage="диаризация", progress=10, duration=round(duration, 1))
+        solo = int(speakers) == 0
         warning = None
-        try:
-            segments = diarize(config, samples, speakers)
-        except Exception as exc:
-            warning = "диаризация недоступна: %s" % exc
-            segments = [{"start": 0.0, "end": duration, "speaker": 0}]
+        if solo:
+            send(stage="распознавание", progress=10, duration=round(duration, 1))
+            plain = transcribe_solo(config, samples, send)
+            rows = [{"start": 0.0, "end": round(duration, 1), "speaker": 0, "text": plain}]
+            text = plain
+            payload = {"segments": rows, "text": text, "duration": round(duration, 1),
+                       "diarization": False, "solo": True}
+        else:
+            send(stage="диаризация", progress=10, duration=round(duration, 1))
+            try:
+                segments = diarize(config, samples, speakers)
+            except Exception as exc:
+                warning = "диаризация недоступна: %s" % exc
+                segments = [{"start": 0.0, "end": duration, "speaker": 0}]
 
-        send(stage="распознавание", progress=15,
-             speakers=len({seg["speaker"] for seg in segments}),
-             segments_total=len(segments), warning=warning)
+            send(stage="распознавание", progress=15,
+                 speakers=len({seg["speaker"] for seg in segments}),
+                 segments_total=len(segments), warning=warning)
 
-        rows = transcribe(config, samples, segments, send)
-        text = "\n".join(
-            "[%d:%02d] %s: %s" % (int(row["start"]) // 60, int(row["start"]) % 60,
-                                  speaker_name(row["speaker"], names), row["text"])
-            for row in rows)
-
-        payload = {"segments": rows, "text": text, "duration": round(duration, 1),
-                   "diarization": warning is None}
+            rows = transcribe(config, samples, segments, send)
+            text = "\n".join(
+                "[%d:%02d] %s: %s" % (int(row["start"]) // 60, int(row["start"]) % 60,
+                                      speaker_name(row["speaker"], names), row["text"])
+                for row in rows)
+            payload = {"segments": rows, "text": text, "duration": round(duration, 1),
+                       "diarization": warning is None, "solo": False}
         saved = save_result(config, original_name or os.path.basename(path), payload)
         if saved:
             payload["saved"] = saved
@@ -149,6 +157,25 @@ def diarize(config, samples, speakers):
     result = diarizer.process(audio)
     return [{"start": float(seg.start), "end": float(seg.end), "speaker": int(seg.speaker)}
             for seg in result.sort_by_start_time()]
+
+
+def transcribe_solo(config, samples, send):
+    """Один голос: гоним весь звук подряд, без сегментов и тайм-кодов."""
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from g4_onnx_engine import GigaAMv4Onnx
+
+    engine = GigaAMv4Onnx(config["model_dir"], 320, int(config.get("threads", 4)))
+    engine.reset()
+    text = ""
+    total = max(1, len(samples))
+    for offset in range(0, len(samples), CHUNK * 10):
+        piece = samples[offset:offset + CHUNK * 10]
+        for inner in range(0, piece.size, CHUNK):
+            text += engine.feed(piece[inner:inner + CHUNK])
+        send(progress=10 + int(85 * min(1.0, (offset + piece.size) / total)))
+    text += engine.flush()
+    return text.strip()
 
 
 def transcribe(config, samples, segments, send):
