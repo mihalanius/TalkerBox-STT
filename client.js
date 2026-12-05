@@ -137,6 +137,10 @@ window.__ModuleLoader__.load({
       const draft = typeof props.useInput === 'function'
         ? props.useInput(state => state.draft)
         : ''
+      // 'sending' — сообщение уходит в чат; это единственный честный признак отправки
+      const inputPhase = typeof props.useInput === 'function'
+        ? props.useInput(state => state.phase)
+        : 'plain'
       const [recording, setRecording] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [elapsed, setElapsed] = React.useState(0)
@@ -157,7 +161,6 @@ window.__ModuleLoader__.load({
       const openRef = React.useRef(null)
       const stopRef = React.useRef(null)
       const startRef = React.useRef(null)
-      const prevDraftRef = React.useRef('')      // черновик на прошлом рендере
       const submittedRef = React.useRef(false)   // сообщение отправлено во время записи
       const stopIntentRef = React.useRef(false)  // остановку уже начали сами
       const submitAfterStopRef = React.useRef(false)  // Enter: остановиться и сразу отправить
@@ -405,7 +408,6 @@ window.__ModuleLoader__.load({
         submittedRef.current = false
         stopIntentRef.current = false
         submitAfterStopRef.current = false
-        prevDraftRef.current = typeof draft === 'string' ? draft : ''
         closingRef.current = false
         baseRef.current = (draft || '').trimEnd()
         textRef.current = ''
@@ -497,25 +499,21 @@ window.__ModuleLoader__.load({
       recordingRef.current = recording
       draftRef.current = typeof draft === 'string' ? draft : ''
 
-      // Отправка сообщения (поле опустело) обрывает диктовку, чтобы остаток
-      // распознавания не дописался уже в следующее сообщение.
+      // Сообщение отправлено (кнопкой в композере или Enter) — прекращаем слушать,
+      // чтобы остаток распознавания не дописался в следующее сообщение.
+      // Ручная правка и удаление текста диктовку НЕ останавливают.
       React.useEffect(() => {
-        const current = typeof draft === 'string' ? draft : ''
-        const previous = prevDraftRef.current
-        prevDraftRef.current = current
         if (!recording || stopIntentRef.current) return
-        if (previous.trim() !== '' && current.trim() === '') {
-          stopIntentRef.current = true
-          submittedRef.current = true
-          const socket = socketRef.current
-          try {
-            if (socket) socket.send(JSON.stringify({ cmd: 'cancel' }))
-          } catch {
-            finish()
-          }
-          notify(actions, 'info', 'сообщение отправлено — диктовка остановлена')
+        if (inputPhase !== 'sending' && inputPhase !== 'submitting') return
+        stopIntentRef.current = true
+        submittedRef.current = true
+        const socket = socketRef.current
+        try {
+          if (socket) socket.send(JSON.stringify({ cmd: 'cancel' }))
+        } catch {
+          finish()
         }
-      }, [draft, recording, actions])
+      }, [inputPhase, recording])
 
       // Enter во время записи — стоп без мыши. Повторный Enter отправит сообщение штатно.
       React.useEffect(() => {
