@@ -834,39 +834,24 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
     async def transcribe_cancel(id: str):
         return {"ok": jobs.cancel(id)}
 
-    def trim_transcripts(folder, limit_bytes=20 * 1024 * 1024):
-        """Если расшифровки распухли — удаляем самые старые, оставляя свежие."""
+    def trim_transcripts(folder, max_age_days=5):
+        """Удаляет расшифровки старше пяти дней: свежие остаются, старые уходят."""
         if not os.path.isdir(folder):
             return
-        entries = []
+        limit = time.time() - max_age_days * 86400
+        removed = 0
         for name in os.listdir(folder):
             full = os.path.join(folder, name)
-            if os.path.isfile(full):
-                try:
-                    entries.append((os.path.getmtime(full), os.path.getsize(full), full))
-                except OSError:
-                    pass
-        total = sum(size for _, size, _ in entries)
-        if total <= limit_bytes:
-            return
-        target = limit_bytes // 2
-        entries.sort(key=lambda item: item[0])          # старые — первыми
-        removed = 0
-        for _, size, full in entries:
-            if total <= target:
-                break
+            if not os.path.isfile(full):
+                continue
             try:
-                base = os.path.splitext(full)[0]
-                for candidate in (full, base + ".json"):
-                    if os.path.exists(candidate):
-                        os.remove(candidate)
-                total -= size
-                removed += 1
+                if os.path.getmtime(full) < limit:
+                    os.remove(full)
+                    removed += 1
             except OSError:
                 pass
         if removed:
-            print("TRANSCRIPTS_TRIM удалено файлов: %d, осталось ~%.1f МБ"
-                  % (removed, total / 1048576), flush=True)
+            print("TRANSCRIPTS_CLEAN удалено старых файлов: %d" % removed, flush=True)
 
     def media_janitor():
         """Удаляет скачанные файлы через 5 минут и следит за размером расшифровок."""
