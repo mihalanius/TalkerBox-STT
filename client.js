@@ -1362,10 +1362,11 @@ window.__ModuleLoader__.load({
               color: busy || !link.trim() ? '#8b93a1' : '#fff', cursor: 'pointer', fontSize: 11.5 },
           }, 'Распознать')),
 
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
-          h('span', { style: { fontSize: 11, color: '#6b7280' } }, 'С'),
+        h('div', { style: { fontSize: 11, color: '#6b7280', marginBottom: 4 } },
+          'Распознать фрагмент с'),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' } },
           h(TimeField, { value: rangeFrom, onChange: setRangeFrom }),
-          h('span', { style: { fontSize: 11, color: '#6b7280', marginLeft: 6 } }, 'По'),
+          h('span', { style: { fontSize: 11, color: '#6b7280' } }, 'по'),
           h(TimeField, { value: rangeTo, onChange: setRangeTo })),
 
         h('div', { style: { fontSize: 10.5, color: '#8b93a1', lineHeight: 1.4, marginBottom: 10 } },
