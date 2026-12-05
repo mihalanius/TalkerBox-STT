@@ -947,11 +947,12 @@ window.__ModuleLoader__.load({
         emit(next)
       }
 
-      const styleFor = {
+      const styleFor = index => ({
         width: 26, height: 24, boxSizing: 'border-box', borderRadius: 5,
         border: '1px solid #dcdcd8', background: '#fff', padding: 0,
-        textAlign: 'center', fontSize: 12, fontFamily: 'Consolas, monospace', color: '#8b93a1',
-      }
+        textAlign: 'center', fontSize: 12, fontFamily: 'Consolas, monospace',
+        color: (normalized[index] || '00') === '00' ? '#8b93a1' : '#1f2430',
+      })
 
       return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 2 } },
         [0, 1, 2].map(index => h('span', { key: index, style: { display: 'inline-flex', alignItems: 'center' } },
@@ -961,7 +962,7 @@ window.__ModuleLoader__.load({
             inputMode: 'numeric',
             maxLength: 2,
             placeholder: '00',
-            style: styleFor,
+            style: styleFor(index),
             onChange: event => change(index, event.target.value),
             onKeyDown: event => {
               if (event.key === 'ArrowUp') { event.preventDefault(); step(index, 1) }
