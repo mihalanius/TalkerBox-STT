@@ -950,7 +950,7 @@ window.__ModuleLoader__.load({
       const styleFor = {
         width: 26, height: 24, boxSizing: 'border-box', borderRadius: 5,
         border: '1px solid #dcdcd8', background: '#fff', padding: 0,
-        textAlign: 'center', fontSize: 12, fontFamily: 'Consolas, monospace',
+        textAlign: 'center', fontSize: 12, fontFamily: 'Consolas, monospace', color: '#8b93a1',
       }
 
       return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 2 } },
