@@ -930,7 +930,14 @@ window.__ModuleLoader__.load({
       const pollRef = React.useRef(null)
       const [pos, setPos] = React.useState(null)   // null = угол по умолчанию
       const [sendToChat, setSendToChat] = React.useState(true)
-      const [polish, setPolish] = React.useState(true)   // править по правилам языка
+      const [polish, setPolish] = React.useState(() => {
+        try {
+          const stored = window.localStorage.getItem('talker.transcribe.polish')
+          return stored === null ? true : stored === '1'
+        } catch {
+          return true
+        }
+      })
       const sentRef = React.useRef('')             // id задачи, уже отправленной в чат
       const dragRef = React.useRef(null)
 
@@ -1227,9 +1234,19 @@ window.__ModuleLoader__.load({
           h('input', {
             type: 'checkbox',
             checked: polish,
-            onChange: event => setPolish(event.target.checked),
+            onChange: event => {
+              const next = event.target.checked
+              setPolish(next)
+              try { window.localStorage.setItem('talker.transcribe.polish', next ? '1' : '0') } catch { /* не критично */ }
+            },
           }),
           'Править по правилам языка (иначе — только оформление)'),
+
+        h('div', {
+          style: { marginTop: -6, marginBottom: 10, fontSize: 10.5, color: '#8b93a1', lineHeight: 1.4 },
+        },
+          'Включайте для блогов, интервью и живых разговоров: там встречаются перегруженные фразы. ' +
+          'Для аудиокниг и начиток готового текста выключите — правка не нужна.'),
 
         stage || busy
           ? h('div', { style: { marginBottom: 10 } },
