@@ -760,6 +760,17 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
                           speakers=speakers, names=names_list, remove_after=True)
         return {"ok": True, "job": job}
 
+    @app.post("/transcribe/link")
+    async def transcribe_link(url: str = "", start: str = "", end: str = "",
+                              speakers: int = 0, names: str = "", title: str = ""):
+        if not url.startswith(("http://", "https://")):
+            return JSONResponse({"error": "нужна ссылка http(s)"}, status_code=400)
+        names_list = [item.strip() for item in names.split(",")] if names else []
+        job = jobs.submit(path=None, original_name=title.strip(),
+                          speakers=speakers, names=names_list,
+                          link={"url": url, "start": start, "end": end})
+        return {"ok": True, "job": job}
+
     @app.get("/transcribe/list")
     async def transcribe_list():
         folder = os.path.join(BASE_DIR, "..", "transcripts")

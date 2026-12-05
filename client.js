@@ -924,6 +924,10 @@ window.__ModuleLoader__.load({
       const [names, setNames] = React.useState('')
       const [file, setFile] = React.useState(null)
       const [title, setTitle] = React.useState('')
+      const [tab, setTab] = React.useState('file')
+      const [link, setLink] = React.useState('')
+      const [rangeFrom, setRangeFrom] = React.useState('')
+      const [rangeTo, setRangeTo] = React.useState('')
       const [soundOn, setSoundOn] = React.useState(() => {
         try {
           const stored = window.localStorage.getItem('talker.transcribe.sound')
@@ -1118,6 +1122,34 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const startLink = async () => {
+        const url = link.trim()
+        if (!url || busy) return
+        setBusy(true)
+        setJob(null)
+        setFinalElapsed(0)
+        startedRef.current = Date.now()
+        const query = new URLSearchParams({
+          url,
+          start: rangeFrom.trim(),
+          end: rangeTo.trim(),
+          speakers: speakers === 'auto' ? '-1' : speakers,
+          names: names.trim(),
+          title: title.trim(),
+        })
+        try {
+          const response = await fetch(
+            'http://127.0.0.1:' + PORT + '/transcribe/link?' + query.toString(),
+            { method: 'POST' })
+          const data = await response.json()
+          if (!data || !data.ok) throw new Error((data && data.error) || 'сервис не принял ссылку')
+          poll(data.job)
+        } catch (error) {
+          setBusy(false)
+          notify(actions, 'error', 'ссылка: ' + error)
+        }
+      }
+
       const cancel = () => {
         if (!job || !job.id) return
         fetch('http://127.0.0.1:' + PORT + '/transcribe/cancel?id=' + job.id, { method: 'POST' })
@@ -1200,11 +1232,32 @@ window.__ModuleLoader__.load({
                    marginBottom: 10, cursor: 'grab', userSelect: 'none',
                    WebkitAppRegion: 'no-drag' },
         },
-          h('div', { style: { fontWeight: 600, fontSize: 13 } }, 'Расшифровка файла'),
+          h('div', { style: { fontWeight: 600, fontSize: 13 } },
+            tab === 'file' ? 'Расшифровка файла' : 'Распознавание с Ютуба'),
           h('button', {
             type: 'button', onClick: () => setOpen(false),
             style: { border: 0, background: 'transparent', fontSize: 15, cursor: 'pointer', color: '#6b7280' },
           }, '×')),
+
+        h('div', { style: { display: 'flex', gap: 6, marginBottom: 10, WebkitAppRegion: 'no-drag' } },
+          h('button', {
+            type: 'button',
+            onClick: () => setTab('file'),
+            style: { flex: 1, height: 26, borderRadius: 7, cursor: 'pointer', fontSize: 11.5,
+              border: '1px solid ' + (tab === 'file' ? '#2e8b75' : '#dcdcd8'),
+              background: tab === 'file' ? 'rgba(46,139,117,.12)' : '#fff',
+              color: tab === 'file' ? '#1f5f50' : '#4b5563',
+              fontWeight: tab === 'file' ? 600 : 400 },
+          }, 'Из файла'),
+          h('button', {
+            type: 'button',
+            onClick: () => setTab('link'),
+            style: { flex: 1, height: 26, borderRadius: 7, cursor: 'pointer', fontSize: 11.5,
+              border: '1px solid ' + (tab === 'link' ? '#2e8b75' : '#dcdcd8'),
+              background: tab === 'link' ? 'rgba(46,139,117,.12)' : '#fff',
+              color: tab === 'link' ? '#1f5f50' : '#4b5563',
+              fontWeight: tab === 'link' ? 600 : 400 },
+          }, 'По ссылке')),
 
         h('input', {
           ref: inputRef, type: 'file', accept: 'audio/*,video/*',
@@ -1219,19 +1272,57 @@ window.__ModuleLoader__.load({
           },
         }),
 
-        h('div', {
-          onClick: () => inputRef.current && inputRef.current.click(),
-          style: {
-            border: '1px dashed ' + (dragging ? '#2e8b75' : '#cfd4dd'), borderRadius: 10,
-            padding: '16px 12px', textAlign: 'center', cursor: 'pointer',
-            background: dragging ? 'rgba(46,139,117,.08)' : '#fbfcfa', marginBottom: 10,
-          },
-        },
-          h('div', { style: { fontWeight: 600, marginBottom: 4 } },
-            file ? file.name : 'Перетащите аудио или видео'),
-          h('div', { style: { color: '#6b7280', fontSize: 11 } },
-            file ? Math.round(file.size / 1024 / 1024 * 10) / 10 + ' МБ · нажмите, чтобы выбрать другой'
-                 : 'любой формат · или нажмите, чтобы выбрать файл')),
+        tab === 'file'
+          ? h('div', {
+              onClick: () => inputRef.current && inputRef.current.click(),
+              style: {
+                border: '1px dashed ' + (dragging ? '#2e8b75' : '#cfd4dd'), borderRadius: 10,
+                padding: '16px 12px', textAlign: 'center', cursor: 'pointer',
+                background: dragging ? 'rgba(46,139,117,.08)' : '#fbfcfa', marginBottom: 10,
+              },
+            },
+              h('div', { style: { fontWeight: 600, marginBottom: 4 } },
+                file ? file.name : 'Перетащите аудио или видео'),
+              h('div', { style: { color: '#6b7280', fontSize: 11 } },
+                file ? Math.round(file.size / 1024 / 1024 * 10) / 10 + ' МБ · нажмите, чтобы выбрать другой'
+                     : 'любой формат · или нажмите, чтобы выбрать файл'))
+          : null,
+
+        tab === 'link' ? h('div', null,
+        h('div', { style: { fontSize: 11, color: '#6b7280', marginBottom: 4 } },
+          'Ссылка на видео (YouTube, Rutube)'),
+        h('div', { style: { display: 'flex', gap: 6, marginBottom: 8 } },
+          h('input', {
+            value: link,
+            onChange: event => setLink(event.target.value),
+            placeholder: 'https://…',
+            style: { flex: 1, minWidth: 0, height: 26, boxSizing: 'border-box', borderRadius: 7,
+              border: '1px solid #dcdcd8', background: '#fff', padding: '0 7px', fontSize: 12 },
+          }),
+          h('input', {
+            value: rangeFrom,
+            onChange: event => setRangeFrom(event.target.value),
+            placeholder: 'с 0:00',
+            title: 'Начало фрагмента',
+            style: { width: 62, height: 26, boxSizing: 'border-box', borderRadius: 7,
+              border: '1px solid #dcdcd8', background: '#fff', padding: '0 5px', fontSize: 11 },
+          }),
+          h('input', {
+            value: rangeTo,
+            onChange: event => setRangeTo(event.target.value),
+            placeholder: 'по 5:00',
+            title: 'Конец фрагмента',
+            style: { width: 62, height: 26, boxSizing: 'border-box', borderRadius: 7,
+              border: '1px solid #dcdcd8', background: '#fff', padding: '0 5px', fontSize: 11 },
+          }),
+          h('button', {
+            type: 'button',
+            onClick: startLink,
+            disabled: busy || !link.trim(),
+            style: { height: 26, padding: '0 10px', borderRadius: 7, border: '1px solid #2e8b75',
+              background: busy || !link.trim() ? '#dfe4e0' : '#2e8b75',
+              color: busy || !link.trim() ? '#8b93a1' : '#fff', cursor: 'pointer', fontSize: 11.5 },
+          }, 'Ссылка'))) : null,
 
         h('label', { style: { display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 8 } },
           h('div', { style: { marginBottom: 3 } }, 'Название файла TXT после транскрибации'),
@@ -1374,8 +1465,8 @@ window.__ModuleLoader__.load({
                 }, 'Открыть папку')))
           : null,
 
-        h('div', { style: { marginTop: 10, fontSize: 10.5, color: '#8b93a1', lineHeight: 1.4 } },
-          'Всё считается локально. Ссылки YouTube и Rutube появятся в следующем обновлении.')
+        h('div', { style: { marginTop: 10, fontSize: 10.5, color: '#8b93a1', textAlign: 'right' } },
+          'TalkerBox STT · v1.0.0')
       )
 
       const panelNode = createPortal ? createPortal(panel, document.body) : panel

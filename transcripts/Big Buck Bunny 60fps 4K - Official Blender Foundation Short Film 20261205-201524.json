@@ -1,0 +1,15 @@
+{
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 15.0,
+      "speaker": 0,
+      "text": "Mm-hmm."
+    }
+  ],
+  "text": "Mm-hmm.",
+  "duration": 15.0,
+  "diarization": false,
+  "solo": true,
+  "timed": "[0:00] Mm-hmm."
+}

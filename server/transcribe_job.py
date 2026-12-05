@@ -18,6 +18,8 @@ import wave
 
 import numpy as np
 
+from media_fetch import download as download_link
+
 SAMPLE_RATE = 16000
 CHUNK = int(SAMPLE_RATE * 0.32)
 MAX_JOBS = 20
@@ -37,14 +39,22 @@ def read_wav_mono(path):
 # --------------------------------------------------------------------------
 #  работа в дочернем процессе
 # --------------------------------------------------------------------------
-def worker_entry(config, path, speakers, names, events, remove_after, original_name=""):
+def worker_entry(config, path, speakers, names, events, remove_after, original_name="", link=None):
     """Точка входа дочернего процесса. Общается только через events (Queue)."""
     workdir = tempfile.mkdtemp(prefix="tb_tr_")
     try:
         def send(**payload):
             events.put(payload)
 
-        send(stage="подготовка аудио", progress=3)
+        if link:
+            send(stage="загрузка видео", progress=2)
+            path, link_title = download_link(
+                link.get("url"), link.get("start"), link.get("end"),
+                ffmpeg=config.get("ffmpeg"), workdir=workdir,
+                progress=lambda text: send(stage=text, progress=4))
+            original_name = original_name or link_title or "video"
+            remove_after = True
+        send(stage="подготовка аудио", progress=6)
         wav_path = os.path.join(workdir, "audio.wav")
         convert(config, path, wav_path)
         samples = read_wav_mono(wav_path)
@@ -272,20 +282,20 @@ class JobManager:
         self.jobs = {}
         self.lock = threading.Lock()
 
-    def submit(self, path, original_name="", speakers=-1, names=None, remove_after=False):
+    def submit(self, path=None, original_name="", speakers=-1, names=None, remove_after=False, link=None):
         job_id = uuid.uuid4().hex[:12]
         events = multiprocessing.Queue()
         process = multiprocessing.Process(
             target=worker_entry,
             args=(self.config, path, speakers, names or [], events, remove_after,
-                  original_name or os.path.basename(path)),
+                  original_name or (os.path.basename(path) if path else ""), link),
             daemon=True)
         job = {
             "id": job_id,
             "state": "queued",
             "stage": "в очереди",
             "progress": 0,
-            "file": original_name or os.path.basename(path),
+            "file": original_name or (os.path.basename(path) if path else "ссылка"),
             "created": time.time(),
             "result": None,
             "error": None,
