@@ -1644,7 +1644,7 @@ window.__ModuleLoader__.load({
           MicButton,
         ))
         ctx.slots.inject('conversation.input.right', () => ctx.slots.register(
-          { name: 'conversation.input.right', id: 'talker-voice-transcribe', order: 8 },
+          { name: 'conversation.input.right', id: 'talker-voice-transcribe', order: 5.5 },
           TranscribeButton,
         ))
       },
