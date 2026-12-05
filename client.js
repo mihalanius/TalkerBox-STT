@@ -13,6 +13,14 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    // панель рисуем прямо в body: внутри композера position:fixed ведёт себя странно
+    let createPortal = null
+    try {
+      const reactDom = require('react-dom')
+      if (reactDom && typeof reactDom.createPortal === 'function') createPortal = reactDom.createPortal
+    } catch {
+      // портала нет — отрисуем внутри
+    }
     const PORT = 8770
     const SILENCE_MS = 8000      // столько тишины в эфире — считаем, что связь потеряна
 
@@ -928,22 +936,31 @@ window.__ModuleLoader__.load({
         const panel = event.currentTarget.parentElement
         if (!panel) return
         const rect = panel.getBoundingClientRect()
-        dragRef.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top }
-        setPos({ x: rect.left, y: rect.top })
+        dragRef.current = {
+          dx: event.clientX - rect.left,
+          dy: event.clientY - rect.top,
+          maxX: Math.max(8, window.innerWidth - rect.width - 8),
+          maxY: Math.max(8, window.innerHeight - 118 - rect.height - 8),
+        }
+        setPos({ x: Math.max(8, rect.left), y: Math.max(8, rect.top) })
+        document.body.style.userSelect = 'none'
         event.preventDefault()
+        event.stopPropagation()
       }
 
       React.useEffect(() => {
         const move = event => {
           const drag = dragRef.current
           if (!drag) return
-          const width = 430
           setPos({
-            x: Math.max(8, Math.min(window.innerWidth - width - 8, event.clientX - drag.dx)),
-            y: Math.max(8, Math.min(window.innerHeight - 120, event.clientY - drag.dy)),
+            x: Math.max(8, Math.min(drag.maxX, event.clientX - drag.dx)),
+            y: Math.max(8, Math.min(drag.maxY, event.clientY - drag.dy)),
           })
         }
-        const up = () => { dragRef.current = null }
+        const up = () => {
+          dragRef.current = null
+          document.body.style.userSelect = ''
+        }
         window.addEventListener('mousemove', move)
         window.addEventListener('mouseup', up)
         return () => {
@@ -1179,7 +1196,8 @@ window.__ModuleLoader__.load({
           'Всё считается локально. Ссылки YouTube и Rutube появятся в следующем обновлении.')
       )
 
-      return h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, button, panel)
+      const panelNode = createPortal ? createPortal(panel, document.body) : panel
+      return h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, button, panelNode)
     }
 
     return {
