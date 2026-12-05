@@ -929,6 +929,8 @@ window.__ModuleLoader__.load({
       const inputRef = React.useRef(null)
       const pollRef = React.useRef(null)
       const [pos, setPos] = React.useState(null)   // null = угол по умолчанию
+      const [sendToChat, setSendToChat] = React.useState(true)
+      const sentRef = React.useRef('')             // id задачи, уже отправленной в чат
       const dragRef = React.useRef(null)
 
       // перетаскивание панели за заголовок
@@ -987,6 +989,10 @@ window.__ModuleLoader__.load({
             .then(response => response.json())
             .then(data => {
               setJob(data)
+              if (data.state === 'done' && sendToChatRef.current && sentRef.current !== id) {
+                sentRef.current = id
+                sendTranscriptToChat(data)
+              }
               if (data.state === 'done' || data.state === 'error' || data.state === 'cancelled') {
                 stopPoll()
                 setBusy(false)
@@ -996,6 +1002,37 @@ window.__ModuleLoader__.load({
             })
             .catch(() => { /* сервис занят — попробуем на следующем тике */ })
         }, 800)
+      }
+
+      const sendToChatRef = React.useRef(true)
+      sendToChatRef.current = sendToChat
+
+      const sendTranscriptToChat = data => {
+        if (!actions) return
+        const result = data.result || {}
+        const body = result.text || ''
+        if (!body) return
+        const limit = 12000
+        const cut = body.length > limit
+        const header = 'Расшифровка файла «' + data.file + '» (' +
+          Math.round((result.duration || 0) / 60) + ' мин, спикеров: ' + (data.speakers || 1) + ').' +
+          (result.saved ? '\nПолный текст: ' + result.saved : '') +
+          '\n\nОтредактируй текст: раздели на абзацы и смысловые блоки, поправь пунктуацию и имена,' +
+          ' оформи профессионально и сохрани в Word (docx).\n\n'
+        const message = header + (cut ? body.slice(0, limit) + '\n\n… (полный текст в файле)' : body)
+        try {
+          actions.setDraft(message)
+          if (actions.focus) actions.focus()
+          setTimeout(() => {
+            try {
+              if (actions.submit) actions.submit()
+            } catch (error) {
+              notify(actions, 'error', 'не удалось отправить расшифровку: ' + error)
+            }
+          }, 60)
+        } catch (error) {
+          notify(actions, 'error', 'не удалось подготовить сообщение: ' + error)
+        }
       }
 
       const startFile = async picked => {
@@ -1155,6 +1192,17 @@ window.__ModuleLoader__.load({
               style: { width: '100%', height: 26, boxSizing: 'border-box', borderRadius: 7,
                 border: '1px solid #dcdcd8', background: '#fff', padding: '0 7px', fontSize: 12 },
             }))),
+
+        h('label', {
+          style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10,
+                   fontSize: 11, color: '#4b5563', cursor: 'pointer' },
+        },
+          h('input', {
+            type: 'checkbox',
+            checked: sendToChat,
+            onChange: event => setSendToChat(event.target.checked),
+          }),
+          'Отправить в чат — агент оформит и сохранит в Word'),
 
         stage || busy
           ? h('div', { style: { marginBottom: 10 } },
