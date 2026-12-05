@@ -908,15 +908,15 @@ window.__ModuleLoader__.load({
         'svg',
         { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true,
           style: { display: 'block', pointerEvents: 'none' } },
-        h('rect', { x: 1.2, y: 3.2, width: 13.6, height: 9.6, rx: 2.2,
-          fill: 'none', stroke: 'currentColor', strokeWidth: 1.4 }),
-        h('circle', { cx: 5.1, cy: 7.6, r: 1.7, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 }),
-        h('circle', { cx: 10.9, cy: 7.6, r: 1.7, fill: 'none', stroke: 'currentColor', strokeWidth: 1.3 }),
-        h('path', { d: 'M4.6 12.2 L11.4 12.2', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
-        h('path', { d: 'M6.3 7.6 L9.7 7.6', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' })
+        h('rect', { x: 1.3, y: 2.6, width: 13.4, height: 10.8, rx: 2,
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }),
+        h('path', { d: 'M4.7 2.7 L6.0 4.6 L10.0 4.6 L11.3 2.7',
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.25, strokeLinejoin: 'round' }),
+        h('circle', { cx: 5.6, cy: 9.3, r: 1.85, fill: 'none', stroke: 'currentColor', strokeWidth: 1.45 }),
+        h('circle', { cx: 10.4, cy: 9.3, r: 1.85, fill: 'none', stroke: 'currentColor', strokeWidth: 1.45 }),
+        h('path', { d: 'M7.45 9.3 L8.55 9.3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' })
       )
     }
-
 
     function TimeField(props) {
       const parts = String(props.value || '00:00:00').split(':')
