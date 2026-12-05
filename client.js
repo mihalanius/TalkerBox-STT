@@ -1135,7 +1135,8 @@ window.__ModuleLoader__.load({
       if (!open) return button
 
       const progress = job && typeof job.progress === 'number' ? job.progress : 0
-      const stage = job ? (job.stage || '') : (busy ? 'отправка файла…' : '')
+      const stageRaw = job ? (job.stage || '') : (busy ? 'отправка файла…' : '')
+      const stage = stageRaw ? stageRaw.charAt(0).toUpperCase() + stageRaw.slice(1) : ''
       const rows = job && job.result && job.result.segments ? job.result.segments : []
 
       const panel = h('div', {
