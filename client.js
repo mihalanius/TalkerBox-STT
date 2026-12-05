@@ -909,12 +909,12 @@ window.__ModuleLoader__.load({
         { viewBox: '0 0 16 16', width: 19, height: 19, 'aria-hidden': true,
           style: { display: 'block', pointerEvents: 'none' } },
         h('rect', { x: 1.3, y: 2.6, width: 13.4, height: 10.8, rx: 2,
-          fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }),
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.25 }),
         h('path', { d: 'M4.7 2.7 L6.0 4.6 L10.0 4.6 L11.3 2.7',
-          fill: 'none', stroke: 'currentColor', strokeWidth: 1.25, strokeLinejoin: 'round' }),
-        h('circle', { cx: 5.6, cy: 9.3, r: 1.85, fill: 'none', stroke: 'currentColor', strokeWidth: 1.45 }),
-        h('circle', { cx: 10.4, cy: 9.3, r: 1.85, fill: 'none', stroke: 'currentColor', strokeWidth: 1.45 }),
-        h('path', { d: 'M7.45 9.3 L8.55 9.3', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' })
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.05, strokeLinejoin: 'round' }),
+        h('circle', { cx: 5.6, cy: 9.3, r: 1.85, fill: 'none', stroke: 'currentColor', strokeWidth: 1.2 }),
+        h('circle', { cx: 10.4, cy: 9.3, r: 1.85, fill: 'none', stroke: 'currentColor', strokeWidth: 1.2 }),
+        h('path', { d: 'M7.45 9.3 L8.55 9.3', stroke: 'currentColor', strokeWidth: 1.05, strokeLinecap: 'round' })
       )
     }
 
