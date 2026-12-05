@@ -897,7 +897,8 @@ window.__ModuleLoader__.load({
 
       return h('span', {
         ref: boxRef,
-        style: { display: 'inline-flex', alignItems: 'center', gap: 4 },
+        style: { display: 'inline-flex', alignItems: 'center', gap: 4,
+                 marginLeft: -4, marginRight: -4 },
         onPointerEnter: refreshMics,
       }, pulseStyle, micSelect, timer, button, dialog)
     }
@@ -1634,7 +1635,8 @@ window.__ModuleLoader__.load({
       )
 
       const panelNode = createPortal ? createPortal(panel, document.body) : panel
-      return h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, button, panelNode)
+      return h('span', { style: { display: 'inline-flex', alignItems: 'center',
+                                  marginLeft: -4, marginRight: -4 } }, button, panelNode)
     }
 
     return {
