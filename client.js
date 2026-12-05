@@ -1567,7 +1567,8 @@ window.__ModuleLoader__.load({
         h('div', { style: { marginTop: 10, display: 'flex', alignItems: 'center',
                             justifyContent: 'space-between', gap: 8 } },
           h('span', { style: { fontSize: 10.5, color: '#8b93a1' } }, 'TalkerBox STT · v1.0.0'),
-          h('button', {
+          tab === 'link'
+            ? h('button', {
             type: 'button',
             className: 'talker-tb-btn',
             disabled: !(job && job.result && job.result.media),
@@ -1592,7 +1593,8 @@ window.__ModuleLoader__.load({
               background: job && job.result && job.result.media ? '#2e8b75' : '#eef0ec',
               color: job && job.result && job.result.media ? '#fff' : '#9aa3ad',
               cursor: job && job.result && job.result.media ? 'pointer' : 'default' },
-          }, 'Сохранить в MP3'))
+          }, 'Сохранить в MP3')
+            : null)
       )
 
       const panelNode = createPortal ? createPortal(panel, document.body) : panel
