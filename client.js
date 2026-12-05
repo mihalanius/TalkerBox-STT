@@ -165,6 +165,7 @@ window.__ModuleLoader__.load({
       const stopIntentRef = React.useRef(false)  // остановку уже начали сами
       const submitAfterStopRef = React.useRef(false)  // Enter: остановиться и сразу отправить
       const lastSpaceAtRef = React.useRef(0)          // двойной Space — повторный запуск
+      const awaitingResetRef = React.useRef(false)    // ждём подтверждения сброса от сервиса
       const dictationRef = React.useRef(false)   // в поле есть текст, вставленный диктовкой
       const dictOpenRef = React.useRef(false)
       const recordingRef = React.useRef(false)
@@ -410,6 +411,7 @@ window.__ModuleLoader__.load({
         stopIntentRef.current = false
         submitAfterStopRef.current = false
         lastSpaceAtRef.current = 0
+        awaitingResetRef.current = false
         closingRef.current = false
         baseRef.current = (draft || '').trimEnd()
         textRef.current = ''
@@ -456,11 +458,16 @@ window.__ModuleLoader__.load({
             return
           }
           if (submittedRef.current && message.type !== 'final') return
+          if (message.type === 'reset-done') {
+            awaitingResetRef.current = false
+            return
+          }
           if (message.type === 'warming') {
             setPhase('warming')
           } else if (message.type === 'started') {
             setPhase('live')
           } else if (message.type === 'partial') {
+            if (awaitingResetRef.current) return
             writeText(message.text || '')
           } else if (message.type === 'final') {
             if (!submittedRef.current) {
@@ -593,20 +600,38 @@ window.__ModuleLoader__.load({
           if (event.key !== 'Escape') return
           if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
           if (dictOpenRef.current) return          // открыт диалог словаря — он закроется сам
-          if (!dictationRef.current) return
           const currentDraft = String(draftRef.current || '')
+          if (recordingRef.current) {
+            // На ходу: чистим поле и просим сервис начать распознавание с нуля.
+            // Запись при этом НЕ останавливается.
+            event.preventDefault()
+            event.stopPropagation()
+            const socket = socketRef.current
+            awaitingResetRef.current = true
+            try {
+              if (socket) socket.send(JSON.stringify({ cmd: 'reset' }))
+            } catch {
+              awaitingResetRef.current = false
+            }
+            if (actions && actions.setDraft) actions.setDraft('')
+            textRef.current = ''
+            baseRef.current = ''
+            dictationRef.current = false
+            notify(actions, 'info', 'поле очищено — диктуйте заново')
+            return
+          }
+          if (!dictationRef.current) return
           if (!currentDraft.trim()) {
             dictationRef.current = false
             return
           }
           event.preventDefault()
           event.stopPropagation()
-          if (recordingRef.current && stopRef.current) stopRef.current()
           if (actions && actions.setDraft) actions.setDraft('')
           textRef.current = ''
           baseRef.current = ''
           dictationRef.current = false
-          notify(actions, 'info', 'поле очищено — нажмите микрофон и диктуйте заново')
+          notify(actions, 'info', 'поле очищено')
         }
         window.addEventListener('keydown', onKeyDown, true)
         return () => window.removeEventListener('keydown', onKeyDown, true)

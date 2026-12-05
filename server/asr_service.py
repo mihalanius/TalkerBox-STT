@@ -545,7 +545,7 @@ def build_app(holder, get_device, dictionary_path):
         await ws.accept()
         loop = asyncio.get_running_loop()
         recorder = Recorder(get_device())
-        state = {"engine": None, "raw": "", "recording": False}
+        state = {"engine": None, "raw": "", "recording": False, "reset_pending": False}
         max_pending = max(8, int(8.0 * SAMPLE_RATE / BLOCK))   # копим не больше ~8 секунд
 
         async def send(payload):
@@ -602,6 +602,18 @@ def build_app(holder, get_device, dictionary_path):
                     pending.pop(0)          # защита от бесконечного буфера
 
                 engine = state["engine"]
+                if state.get("reset_pending"):
+                    # Escape: начинаем распознавание с чистого листа, не закрывая микрофон
+                    pending.clear()
+                    state["raw"] = ""
+                    if engine is not None:
+                        try:
+                            await loop.run_in_executor(None, engine.reset)
+                        except Exception as exc:
+                            print("RESET_ERROR %s" % exc, flush=True)
+                    state["reset_pending"] = False
+                    await send({"type": "reset-done"})
+
                 if engine is None:
                     continue                # модель ещё греется: звук не теряется, а копится
 
@@ -679,6 +691,10 @@ def build_app(holder, get_device, dictionary_path):
                     final_text = "" if cmd == "cancel" else dictionary.apply(state["raw"])
                     await send({"type": "final", "text": final_text})
                     state["raw"] = ""
+                elif cmd == "reset":
+                    # очистка на ходу: микрофон не трогаем, распознавание начнётся заново
+                    if state["recording"]:
+                        state["reset_pending"] = True
         except Exception:
             pass
         finally:
