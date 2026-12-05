@@ -1234,7 +1234,7 @@ window.__ModuleLoader__.load({
                  : 'любой формат · или нажмите, чтобы выбрать файл')),
 
         h('label', { style: { display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 8 } },
-          h('div', { style: { marginBottom: 3 } }, 'Название файла с расшифровкой'),
+          h('div', { style: { marginBottom: 3 } }, 'Название файла TXT после транскрибации'),
           h('input', {
             value: title,
             onChange: event => setTitle(event.target.value),
