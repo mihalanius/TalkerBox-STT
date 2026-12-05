@@ -1039,6 +1039,20 @@ window.__ModuleLoader__.load({
       }, [busy])
 
       React.useEffect(() => {
+        const id = 'talker-tb-styles'
+        if (document.getElementById(id)) return undefined
+        const style = document.createElement('style')
+        style.id = id
+        style.textContent = [
+          '.talker-tb-btn { transition: background .15s, border-color .15s, box-shadow .15s, transform .06s; }',
+          '.talker-tb-btn:hover:not(:disabled) { background: #3aa389 !important; border-color: #3aa389 !important; box-shadow: 0 2px 8px rgba(46,139,117,.28); }',
+          '.talker-tb-btn:active:not(:disabled) { transform: translateY(1px) scale(.98); box-shadow: none; }',
+        ].join('\n')
+        document.head.appendChild(style)
+        return undefined
+      }, [])
+
+      React.useEffect(() => {
         const move = event => {
           const drag = dragRef.current
           if (!drag) return
@@ -1355,6 +1369,7 @@ window.__ModuleLoader__.load({
           }),
           h('button', {
             type: 'button',
+            className: 'talker-tb-btn',
             onClick: startLink,
             disabled: busy || !link.trim(),
             style: { height: 26, padding: '0 10px', borderRadius: 7, border: '1px solid #2e8b75',
