@@ -1071,6 +1071,7 @@ window.__ModuleLoader__.load({
           '.talker-tb-btn { transition: background .15s, border-color .15s, box-shadow .15s, transform .06s; }',
           '.talker-tb-btn:hover:not(:disabled) { background: #3aa389 !important; border-color: #3aa389 !important; box-shadow: 0 2px 8px rgba(46,139,117,.28); }',
           '.talker-tb-btn:active:not(:disabled) { transform: translateY(1px) scale(.98); box-shadow: none; }',
+          '.talker-voice-gap, #root div:has(> [data-dsh-cf="toggle"]) { gap: 4px !important; column-gap: 4px !important; }',
         ].join('\n')
         document.head.appendChild(style)
         return undefined
