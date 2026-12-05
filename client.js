@@ -1185,7 +1185,7 @@ window.__ModuleLoader__.load({
             },
               ['0', 'auto', '2', '3', '4', '5', '6'].map(value =>
                 h('option', { key: value, value },
-                  value === 'auto' ? 'авто' : value === '0' ? 'без спикеров' : value)))),
+                  value === 'auto' ? 'Авто' : value === '0' ? 'Нет спикеров' : value)))),
           h('label', { style: { flex: 1, minWidth: 0, fontSize: 11, color: '#6b7280' } },
             h('div', { style: { marginBottom: 3 } }, 'Имена через запятую (необязательно)'),
             h('input', {
