@@ -1384,7 +1384,7 @@ window.__ModuleLoader__.load({
           h('span', { style: { fontSize: 11, color: '#6b7280' } }, 'по'),
           h(TimeField, { value: rangeTo, onChange: setRangeTo })),
 
-        h('div', { style: { fontSize: 10.5, color: '#8b93a1', lineHeight: 1.4, marginBottom: 10 } },
+        h('div', { style: { fontSize: 10.5, color: '#5aa88f', lineHeight: 1.4, marginBottom: 10 } },
           'Вставьте ссылку и нажмите «Распознать». Поля времени — необязательный фрагмент: ' +
           'часы, минуты, секунды. Если оставить 00:00:00, распознаётся весь ролик.')) : null,
 
