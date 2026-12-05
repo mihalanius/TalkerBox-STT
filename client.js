@@ -1249,6 +1249,7 @@ window.__ModuleLoader__.load({
           h('input', {
             type: 'checkbox',
             checked: sendToChat,
+            style: { accentColor: '#2e8b75' },
             onChange: event => setSendToChat(event.target.checked),
           }),
           'Отправить в чат — агент оформит и сохранит в Word'),
@@ -1260,6 +1261,7 @@ window.__ModuleLoader__.load({
           h('input', {
             type: 'checkbox',
             checked: polish,
+            style: { accentColor: '#2e8b75' },
             onChange: event => {
               const next = event.target.checked
               setPolish(next)
