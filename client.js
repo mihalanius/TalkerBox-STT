@@ -998,6 +998,13 @@ window.__ModuleLoader__.load({
       const [file, setFile] = React.useState(null)
       const [title, setTitle] = React.useState('')
       const [tab, setTab] = React.useState('file')
+      const [notes, setNotes] = React.useState(() => {
+        try {
+          return window.localStorage.getItem('talker.notepad') || ''
+        } catch {
+          return ''
+        }
+      })
       const [link, setLink] = React.useState('')
       const [rangeFrom, setRangeFrom] = React.useState('00:00:00')
       const [rangeTo, setRangeTo] = React.useState('00:00:00')
@@ -1337,7 +1344,16 @@ window.__ModuleLoader__.load({
                 fontSize: 13, fontWeight: tab === 'link' ? 700 : 400,
                 color: tab === 'link' ? '#1f5f50' : '#3b4250',
                 borderBottom: '2px solid ' + (tab === 'link' ? '#2e8b75' : 'transparent') },
-            }, 'Распознавание из ссылки')),
+            }, 'Распознавание из ссылки'),
+            h('button', {
+              type: 'button',
+              onMouseDown: event => event.stopPropagation(),
+              onClick: () => setTab('notes'),
+              style: { border: 0, background: 'transparent', padding: '0 0 3px', cursor: 'pointer',
+                fontSize: 13, fontWeight: tab === 'notes' ? 700 : 400,
+                color: tab === 'notes' ? '#1f5f50' : '#3b4250',
+                borderBottom: '2px solid ' + (tab === 'notes' ? '#2e8b75' : 'transparent') },
+            }, 'Блокнот')),
           h('button', {
             type: 'button', onClick: () => setOpen(false),
             style: { border: 0, background: 'transparent', fontSize: 15, cursor: 'pointer', color: '#6b7280' },
@@ -1422,6 +1438,24 @@ window.__ModuleLoader__.load({
           'Вставьте ссылку и нажмите «Распознать». Поля времени — необязательный фрагмент. ' +
           'Если оставить 00:00:00, распознаётся весь ролик.')) : null,
 
+        tab === 'notes'
+          ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+              h('textarea', {
+                value: notes,
+                onChange: event => {
+                  const value = event.target.value
+                  setNotes(value)
+                  try { window.localStorage.setItem('talker.notepad', value) } catch { /* не критично */ }
+                },
+                placeholder: 'Заметки, памятки, черновики…',
+                style: { width: '100%', height: 250, resize: 'vertical', boxSizing: 'border-box',
+                  border: '1px solid #dcdcd8', borderRadius: 8, padding: 8, background: '#fff',
+                  fontSize: 12, lineHeight: 1.45, fontFamily: '"Segoe UI", system-ui, sans-serif',
+                  color: '#1f2430', outline: 'none' },
+              }),
+              h('div', { style: { fontSize: 10.5, color: '#5aa88f' } },
+                'Сохраняется автоматически на этом компьютере'))
+          : h(React.Fragment, null,
         h('label', { style: { display: 'block', fontSize: 11, color: '#6b7280', marginBottom: 8 } },
           h('div', { style: { marginBottom: 3 } }, 'Название файла TXT после транскрибации'),
           h('input', {
@@ -1562,8 +1596,8 @@ window.__ModuleLoader__.load({
                     background: '#f4f4f2', cursor: 'pointer', fontSize: 12 },
                 }, 'Открыть папку'),
                 ))
-          : null,
-
+          : null
+            ),
         h('div', { style: { marginTop: 10, display: 'flex', alignItems: 'center',
                             justifyContent: 'space-between', gap: 8 } },
           h('span', { style: { fontSize: 10.5, color: '#8b93a1' } }, 'TalkerBox STT · v1.0.0'),
