@@ -63,11 +63,22 @@
   .card-summary h2 { margin-top: 0; }
   .small { color: var(--muted); font-size: 13px; }
   figure { margin: 16px 0; break-inside: avoid; }
+  .mi { width: 16px; height: 16px; vertical-align: -3px; color: #767676; margin: 0 1px; }
+
   figcaption { color: var(--muted); font-size: 13px; text-align: center; margin-top: 6px; }
   footer { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 30px; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-mic" viewBox="0 0 16 16">
+    <rect x="5.6" y="1.6" width="4.8" height="7.2" rx="2.4" fill="currentColor"/>
+    <path d="M3.6 7.2v.6a4.4 4.4 0 0 0 8.8 0v-.6" fill="none" stroke="currentColor"
+          stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M8 12.4v2M5.6 14.4h4.8" fill="none" stroke="currentColor"
+          stroke-width="1.4" stroke-linecap="round"/>
+  </symbol>
+</svg>
 <div class="page">
 
   <div class="kicker">Руководство · режимы и клавиши · версия 1.1</div>
@@ -87,7 +98,7 @@
       поправили → <kbd>Enter</kbd>.</div>
     <div class="step"><b>ЭКСПРЕСС</b><kbd>Space</kbd> → говорите → <kbd>Enter</kbd> — текст
       сразу уходит в чат.</div>
-    <div class="step"><b>МЫШЬЮ</b>Кнопка 🎤 — начать/остановить; стрелка отправки — отправить
+    <div class="step"><b>МЫШЬЮ</b>Кнопка <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg> — начать/остановить; стрелка отправки — отправить
       и остановить.</div>
   </div>
 
@@ -188,10 +199,10 @@
       <tr><td><kbd>Enter</kbd> во время записи</td><td><b>экспресс</b>: остановить и сразу отправить</td></tr>
       <tr><td><kbd>Enter</kbd> после остановки</td><td>обычная отправка сообщения</td></tr>
       <tr><td><kbd>Escape</kbd></td><td>очистить поле, не останавливая запись — диктовка продолжается с чистого листа</td></tr>
-      <tr><td>Клик по 🎤</td><td>начать / остановить диктовку</td></tr>
+      <tr><td>Клик по <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg></td><td>начать / остановить диктовку</td></tr>
       <tr><td>Стрелка отправки во время записи</td><td>отправить и остановить диктовку</td></tr>
-      <tr><td>Правый клик по 🎤 (слово выделено)</td><td>добавить слово в словарь</td></tr>
-      <tr><td>Список рядом с 🎤</td><td>выбрать микрофон; выбор сохраняется</td></tr>
+      <tr><td>Правый клик по <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg> (слово выделено)</td><td>добавить слово в словарь</td></tr>
+      <tr><td>Список рядом с <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg></td><td>выбрать микрофон; выбор сохраняется</td></tr>
     </tbody>
   </table>
 
@@ -267,7 +278,7 @@
   <h3>Как выбрать микрофон «на постоянку»</h3>
 
   <ol>
-    <li>Нажмите список рядом с 🎤 — откроется перечень входных устройств.</li>
+    <li>Нажмите список рядом с <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg> — откроется перечень входных устройств.</li>
     <li>Выберите своё (например, <b>🩷 USB Audio Device</b>).</li>
     <li>Всё. Выбор записан в <code>server/mic.json</code> <b>по имени устройства</b> и применяется
       сразу — перезапуск DSH не нужен.</li>
@@ -294,7 +305,7 @@
   <h2>Словарь</h2>
 
   <p>Если модель слышит слово неверно: выделите его в поле (или в отправленном сообщении),
-     нажмите <b>правую кнопку мыши на 🎤</b> — откроется диалог «как поняла модель / как писать
+     нажмите <b>правую кнопку мыши на <svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg></b> — откроется диалог «как поняла модель / как писать
      правильно». Ввели правильное — правило сразу работает.</p>
 
   <p>Правила хранятся в <code>vocabularies/Словарь.txt</code>, перечитываются на лету.
@@ -323,7 +334,7 @@
         <tr><td><kbd>Enter</kbd> в записи</td><td>стоп + отправка (экспресс)</td></tr>
         <tr><td><kbd>Enter</kbd> после</td><td>отправить</td></tr>
         <tr><td><kbd>Escape</kbd></td><td>очистить поле на ходу</td></tr>
-        <tr><td>🎤 + правый клик</td><td>слово в словарь</td></tr>
+        <tr><td><svg class="mi" aria-hidden="true"><use href="#i-mic"></use></svg> + правый клик</td><td>слово в словарь</td></tr>
       </tbody>
     </table>
   </div>
