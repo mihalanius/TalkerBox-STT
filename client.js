@@ -919,25 +919,16 @@ window.__ModuleLoader__.load({
 
 
     function TimeField(props) {
-      const [draft, setDraft] = React.useState(() => {
-        const parts = (props.value || '00:00:00').split(':')
-        return parts.length === 3 ? parts : ['00', '00', '00']
-      })
-      const lastEmit = React.useRef(props.value || '00:00:00')
+      const parts = String(props.value || '00:00:00').split(':')
+      const initial = parts.length === 3 ? parts : ['00', '00', '00']
+      const [draft, setDraft] = React.useState(initial)
       const refs = [React.useRef(null), React.useRef(null), React.useRef(null)]
 
-      React.useEffect(() => {
-        const incoming = props.value || '00:00:00'
-        if (incoming !== lastEmit.current) {
-          lastEmit.current = incoming
-          const parts = incoming.split(':')
-          setDraft(parts.length === 3 ? parts : ['00', '00', '00'])
-        }
-      }, [props.value])
-
       const emit = next => {
-        const text = next.map(item => String(item || '0').padStart(2, '0').slice(-2)).join(':')
-        lastEmit.current = text
+        const text = next.map(item => {
+          const digits = String(item || '').replace(/\D/g, '').slice(0, 2)
+          return digits ? digits.padStart(2, '0') : '00'
+        }).join(':')
         props.onChange(text)
       }
 
@@ -954,15 +945,16 @@ window.__ModuleLoader__.load({
 
       const pad = index => {
         const next = [...draft]
-        next[index] = String(next[index] || '0').padStart(2, '0').slice(-2)
+        const digits = String(next[index] || '').replace(/\D/g, '').slice(0, 2)
+        next[index] = digits ? digits.padStart(2, '0') : '00'
         setDraft(next)
         emit(next)
       }
 
       const step = (index, delta) => {
+        const current = parseInt(draft[index] || '0', 10) || 0
         const next = [...draft]
-        const number = ((parseInt(next[index] || '0', 10) || 0) + delta + 60) % 60
-        next[index] = String(number).padStart(2, '0')
+        next[index] = String((current + delta + 60) % 60).padStart(2, '0')
         setDraft(next)
         emit(next)
       }
@@ -980,7 +972,7 @@ window.__ModuleLoader__.load({
             ref: refs[index],
             value: draft[index] || '',
             inputMode: 'numeric',
-            maxLength: 2,
+            autoComplete: 'off',
             placeholder: '00',
             style: styleFor(index),
             onChange: event => change(index, event.target.value),
