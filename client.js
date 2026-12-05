@@ -312,6 +312,15 @@ window.__ModuleLoader__.load({
       ]
       const MIC_NEUTRAL = { bg: '#f4f4f2', fg: '#3c3c3c', border: '#dcdcd8', mark: '⚪' }
 
+      /** Подпись устройства без слова «Микрофон» и лишних скобок: «Микрофон (USB Audio Device)» → «USB Audio Device». */
+      const micLabel = name => {
+        let text = String(name || '').trim()
+        const inside = text.match(/^[^(]*\((.+)\)\s*$/)
+        if (inside) text = inside[1]
+        text = text.replace(/^(микрофон|microphone|mic)\s+/i, '').trim()
+        return text || String(name || '').trim()
+      }
+
       /** Цвета всех устройств: известные фиксированы, остальным — свободные из палитры. */
       const micColors = devices => {
         const map = new Map()
@@ -747,6 +756,11 @@ window.__ModuleLoader__.load({
           ? 'Windows переключила микрофон на: ' + windowsDefault.name + '. Сейчас используется: ' +
             (selectedMic ? selectedMic.name : 'не выбран')
           : 'Микрофон TalkerBox STT (цвет и метка — какое устройство выбрано)'
+      const widestLabel = mics.reduce((longest, item) => {
+        const label = micLabel(item.name) + (item.default ? '  (по умолчанию)' : '')
+        return Math.max(longest, label.length)
+      }, 0)
+      const selectWidth = Math.min(280, Math.max(120, Math.round(widestLabel * 6.1) + 34))
       const micSelect = mics.length > 1
         ? h('select', {
             title: selectTitle,
@@ -755,7 +769,7 @@ window.__ModuleLoader__.load({
             onFocus: refreshMics,
             disabled: recording,
             style: {
-              height: 24, maxWidth: 190, fontSize: 11, borderRadius: 6,
+              height: 24, width: selectWidth, fontSize: 11, borderRadius: 6,
               border: warn ? '2px solid #e0a100' : '1px solid ' + selectedColor.border,
               background: selectedColor.bg,
               color: selectedColor.fg,
@@ -767,7 +781,7 @@ window.__ModuleLoader__.load({
               key: item.index,
               value: String(item.index),
               style: { background: color.bg, color: color.fg },
-            }, color.mark + ' ' + item.name + (item.default ? '  (по умолчанию)' : ''))
+            }, color.mark + ' ' + micLabel(item.name) + (item.default ? '  (по умолчанию)' : ''))
           }))
         : null
 
