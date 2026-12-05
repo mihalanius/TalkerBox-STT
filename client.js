@@ -938,9 +938,6 @@ window.__ModuleLoader__.load({
         next[index] = digits
         setDraft(next)
         emit(next)
-        if (digits.length === 2 && index < 2 && refs[index + 1].current) {
-          refs[index + 1].current.focus()
-        }
       }
 
       const pad = index => {
