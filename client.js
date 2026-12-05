@@ -164,6 +164,7 @@ window.__ModuleLoader__.load({
       const submittedRef = React.useRef(false)   // сообщение отправлено во время записи
       const stopIntentRef = React.useRef(false)  // остановку уже начали сами
       const submitAfterStopRef = React.useRef(false)  // Enter: остановиться и сразу отправить
+      const lastSpaceAtRef = React.useRef(0)          // двойной Space — повторный запуск
       const dictationRef = React.useRef(false)   // в поле есть текст, вставленный диктовкой
       const dictOpenRef = React.useRef(false)
       const recordingRef = React.useRef(false)
@@ -408,6 +409,7 @@ window.__ModuleLoader__.load({
         submittedRef.current = false
         stopIntentRef.current = false
         submitAfterStopRef.current = false
+        lastSpaceAtRef.current = 0
         closingRef.current = false
         baseRef.current = (draft || '').trimEnd()
         textRef.current = ''
@@ -560,7 +562,23 @@ window.__ModuleLoader__.load({
             return
           }
           if (inTextInput) return                           // в чужих полях ввода пробел не отбираем
-          if (drafting.trim() !== '') return                // есть текст — это обычный пробел
+
+          if (drafting.trim() !== '') {
+            // В поле есть текст (остановились и правим): обычный пробел печатается как есть,
+            // а быстрый двойной пробел запускает диктовку заново — без мышки.
+            const now = Date.now()
+            if (now - lastSpaceAtRef.current < 350) {
+              lastSpaceAtRef.current = 0
+              event.preventDefault()
+              event.stopPropagation()
+              if (startRef.current) startRef.current()
+              notify(actions, 'info', 'диктовка запущена двойным пробелом')
+              return
+            }
+            lastSpaceAtRef.current = now
+            return
+          }
+
           event.preventDefault()
           event.stopPropagation()
           if (startRef.current) startRef.current()
