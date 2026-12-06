@@ -1209,18 +1209,28 @@ window.__ModuleLoader__.load({
         rows.push('Режим: ' + (opts.polish
           ? 'вычитка распознавания + правка по правилам редактуры'
           : 'вычитка распознавания; стилистическую правку не делать'))
+        if (result.doc_name) {
+          rows.push('Документ: ' + (result.desktop ? result.desktop + '\\' : '') + result.doc_name +
+            ' — сохрани под этим именем, папку не меняй')
+        }
         rows.push('Формат: ' + (opts.format || AGENT_DEFAULT_FORMAT) +
           ' (pdf или html — только если пользователь попросил)')
         if (result.instructions) {
           rows.push('')
           rows.push('Инструкция: ' + result.instructions + ' — прочитай этот файл до начала работы.')
         }
+        const timings = result.timings || {}
+        const timingParts = []
+        if (timings.diarize) timingParts.push('диаризация ' + timings.diarize + ' с')
+        if (timings.asr) timingParts.push('распознавание ' + timings.asr + ' с')
+        if (timings.recovery) timingParts.push('довычитка ' + timings.recovery + ' с')
+        if (timingParts.length) rows.push('Время по этапам: ' + timingParts.join(' · '))
         if (Number(result.recovered_count) > 0) {
           rows.push('Довычитка: восстановлено ' + fmtClock(result.recovered_seconds) +
             ' записи, реплик ' + result.recovered_count + ' — в тексте помечены «(восст.)», ' +
             'спикер унаследован от ближайшей реплики')
         }
-        if (result.rules) rows.push('Правила редактуры: ' + result.rules)
+        if (result.rules && opts.polish) rows.push('Правила редактуры: ' + result.rules)
         if (result.asr_rules) rows.push('Правила вычитки: ' + result.asr_rules)
         const covered = Number(result.duration) > 0
           ? Math.min(100, Math.round(100 * Number(result.speech || 0) / Number(result.duration)))

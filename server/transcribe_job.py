@@ -108,6 +108,7 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
 
         solo = int(speakers) == 0
         warning = None
+        t_asr = time.time()
         if solo:
             send(stage="распознавание", progress=10, duration=round(duration, 1))
             plain, timed_rows = transcribe_solo(config, samples, send)
@@ -116,12 +117,14 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
             text = plain
             payload = {"segments": rows, "text": text, "duration": round(duration, 1),
                        "diarization": False, "solo": True,
+                       "timings": {"asr": round(time.time() - t_asr, 1)},
                        "coverage_before": 100,
                        "recovered_seconds": 0.0, "recovered_count": 0,
                        "timed": "\n".join("[%s] %s" % (format_time(row["start"]), row["text"])
                                            for row in rows)}
         else:
             send(stage="диаризация", progress=10, duration=round(duration, 1))
+            t_diar = time.time()
             try:
                 segments = diarize(config, samples, speakers)
             except Exception as exc:
@@ -132,22 +135,35 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
                  speakers=len({seg["speaker"] for seg in segments}),
                  segments_total=len(segments), warning=warning)
 
+            diarize_s = round(time.time() - t_diar, 1)
+            t_asr = time.time()
             rows = transcribe(config, samples, segments, send)
+            asr_s = round(time.time() - t_asr, 1)
             coverage_before = round(100.0 * covered_seconds(rows) / max(1.0, duration))
+            t_rec = time.time()
             rows, recovered_seconds, recovered_count = recovery_pass(
                 config, samples, rows, duration, send, names)
+            recovery_s = round(time.time() - t_rec, 1)
             text = format_rows(rows, names)
             payload = {"segments": rows, "text": text, "duration": round(duration, 1),
                        "diarization": warning is None, "solo": False,
                        "timed": text,
                        "coverage_before": coverage_before,
                        "recovered_seconds": recovered_seconds,
-                       "recovered_count": recovered_count}
+                       "recovered_count": recovered_count,
+                       "timings": {"diarize": diarize_s, "asr": asr_s, "recovery": recovery_s}}
         rows = payload.get("segments") or []
         payload["labels"] = len({row.get("speaker") for row in rows})
         payload["speech"] = round(covered_seconds(rows), 1)
         payload["gaps"] = find_gaps(rows, duration)
         payload["input_name"] = original_name or os.path.basename(path)
+        # Куда и под каким именем агент сохранит документ: имя из поля
+        # «Название файла .txt после транскрибации», папка — Рабочий стол.
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        if not os.path.isdir(desktop):
+            desktop = os.path.expanduser("~")
+        payload["desktop"] = desktop
+        payload["doc_name"] = safe_name(original_name) + ".docx"
 
         saved = save_result(config, original_name or os.path.basename(path), payload)
         if saved:
