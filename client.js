@@ -1058,7 +1058,11 @@ window.__ModuleLoader__.load({
 
       // перетаскивание панели за заголовок
       const startDrag = event => {
-        const panel = event.currentTarget.parentElement
+        // Панель ищем вверх по дереву по метке: если обработчик когда-нибудь
+        // снова повесят на саму панель, parentElement окажется body и окно
+        // прыгнет в левый верхний угол.
+        const node = event.currentTarget
+        const panel = (node.closest && node.closest('[data-talker-panel]')) || node.parentElement
         if (!panel) return
         const rect = panel.getBoundingClientRect()
         dragRef.current = {
@@ -1367,6 +1371,7 @@ window.__ModuleLoader__.load({
 
       const panel = h('div', {
         role: 'dialog',
+        'data-talker-panel': '1',
         'aria-label': 'Расшифровка файла',
         style: {
           position: 'fixed',
@@ -1377,13 +1382,6 @@ window.__ModuleLoader__.load({
           border: '1px solid rgba(0,0,0,.12)', background: 'rgba(244,246,241,.98)',
           color: '#1f2430', boxShadow: '0 12px 32px rgba(0,0,0,.18)',
           font: '12px "Segoe UI", system-ui, sans-serif',
-        },
-        onMouseDown: event => {
-          const target = event.target
-          // Тянем за любое свободное место панели, но не за элементы управления
-          if (target && target.closest && target.closest(
-            'button, a, input, textarea, select, label, [role="button"], [contenteditable="true"]')) return
-          startDrag(event)
         },
         onDragOver: event => { event.preventDefault(); setDragging(true) },
         onDragLeave: () => setDragging(false),
