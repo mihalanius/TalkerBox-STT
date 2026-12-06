@@ -144,6 +144,7 @@ window.__ModuleLoader__.load({
 
     function MicButton(props) {
       const actions = props.inputActions
+      const sessionId = props && props.sessionId
       const draft = typeof props.useInput === 'function'
         ? props.useInput(state => state.draft)
         : ''
@@ -1011,7 +1012,7 @@ window.__ModuleLoader__.load({
     // Панель живёт в модуле: переключение чатов пересоздаёт компонент, но задача
     // на сервере продолжается — состояние и опрос должны это пережить.
     const BG = { open: false, job: null, id: '', lastId: '', timer: null, busy: false,
-                 sent: '', listeners: new Set(),
+                 origin: '', sent: '', listeners: new Set(),
                  ui: { speakers: '0', names: '', title: '', tab: 'file', link: '',
                        rangeFrom: '00:00:00', rangeTo: '00:00:00' } }
     const bgEmit = () => { BG.listeners.forEach(fn => { try { fn(BG.job) } catch (error) { /* пусто */ } }) }
@@ -1067,8 +1068,9 @@ window.__ModuleLoader__.load({
         }
       })
       const soundRef = React.useRef(true)
-      const [job, setJob] = React.useState(BG.job)
-      const [busy, setBusy] = React.useState(BG.busy)
+      const inOrigin = !BG.origin || BG.origin === (props && props.sessionId)
+      const [job, setJob] = React.useState(inOrigin ? BG.job : null)
+      const [busy, setBusy] = React.useState(inOrigin ? BG.busy : false)
       const [dragging, setDragging] = React.useState(false)
       const inputRef = React.useRef(null)
       const pollRef = React.useRef(null)
@@ -1161,6 +1163,12 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         const listener = data => {
+          const mine = !BG.origin || BG.origin === sessionId
+          if (!mine) {
+            setJob(null)
+            setBusy(false)
+            return
+          }
           setJob(data)
           setBusy(BG.busy)
           if (!data) return
@@ -1189,6 +1197,7 @@ window.__ModuleLoader__.load({
 
       const poll = id => {
         BG.sent = ''
+        BG.origin = sessionId || ''
         BG.lastId = id
         setJob(null)
         setBusy(true)
