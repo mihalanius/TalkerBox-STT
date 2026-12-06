@@ -2,21 +2,11 @@
 """Словарь замен для Talker Voice.
 
 Формат строки: `Правильное слово - неправильный1, неправильный2`
-Маски: `Time Web - ~тайм*` — звёздочка ловит любое продолжение.
 Замены только по целым словам и без учёта регистра, поэтому обычный текст не портится.
 Файл перечитывается автоматически при изменении (перезапуск не нужен).
 """
 import os
 import re
-
-
-def _is_mask(key):
-    return key.startswith("~") or "*" in key
-
-
-def _to_regex(key):
-    body = re.escape(key.lstrip("~"))
-    return body.replace(r"\*", r"[\w\-]*")
 
 
 class Dictionary:
@@ -26,19 +16,18 @@ class Dictionary:
         self.path = path
         self._stamp = None
         self._exact = {}
-        self._masks = {}
 
     def _reload_if_needed(self):
         try:
             stamp = os.path.getmtime(self.path)
         except OSError:
             self._stamp = None
-            self._exact, self._masks = {}, {}
+            self._exact = {}
             return
         if stamp == self._stamp:
             return
         self._stamp = stamp
-        exact, masks = {}, {}
+        exact = {}
         try:
             with open(self.path, "r", encoding="utf-8-sig") as fh:
                 lines = fh.readlines()
@@ -58,35 +47,25 @@ class Dictionary:
                 variant = variant.strip().strip("«»\"'() ")
                 if not variant:
                     continue
-                key = variant.lower()
-                (masks if _is_mask(key) else exact)[key] = target
-        self._exact, self._masks = exact, masks
+                # маски больше не поддерживаются: строки со звёздочкой или тильдой пропускаем
+                if "*" in variant or variant.startswith("~"):
+                    continue
+                exact[variant.lower()] = target
+        self._exact = exact
 
     def apply(self, text):
-        """Применить замены к тексту (точные варианты, затем маски)."""
+        """Применить замены к тексту (точные варианты, без учёта регистра)."""
         if not text:
             return text
         self._reload_if_needed()
-        if self._exact:
-            keys = sorted(self._exact, key=len, reverse=True)
-            pattern = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in keys) + r")(?!\w)",
-                                 re.IGNORECASE)
-            text = pattern.sub(lambda m: self._exact.get(m.group(0).lower(), m.group(0)), text)
-        if self._masks:
-            keys = sorted(self._masks, key=len, reverse=True)
-            body = "|".join("(%s)" % _to_regex(k) for k in keys)
-            pattern = re.compile(r"(?<!\w)(?:" + body + r")(?!\w)", re.IGNORECASE)
-
-            def replace(match):
-                for index, key in enumerate(keys, start=1):
-                    if match.group(index):
-                        return self._masks[key]
-                return match.group(0)
-
-            text = pattern.sub(replace, text)
-        return text
+        if not self._exact:
+            return text
+        keys = sorted(self._exact, key=len, reverse=True)
+        pattern = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in keys) + r")(?!\w)",
+                             re.IGNORECASE)
+        return pattern.sub(lambda m: self._exact.get(m.group(0).lower(), m.group(0)), text)
 
     @property
     def rules(self):
         self._reload_if_needed()
-        return len(self._exact) + len(self._masks)
+        return len(self._exact)

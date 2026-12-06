@@ -906,6 +906,20 @@ window.__ModuleLoader__.load({
     }
 
 
+    // Свой курсор для перетаскивания: тёмные стрелки с белой обводкой,
+    // потому что системный grab в этой теме белый и сливается с фоном.
+    const DRAG_CURSOR = [
+      "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'>",
+      "<g fill='none' stroke='%23ffffff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'>",
+      "<path d='M10 2v16M2 10h16'/>",
+      "<path d='M10 2l-3 3M10 2l3 3M10 18l-3-3M10 18l3-3M2 10l3-3M2 10l3 3M18 10l-3-3M18 10l-3 3'/>",
+      "</g>",
+      "<g fill='none' stroke='%2316324F' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>",
+      "<path d='M10 2v16M2 10h16'/>",
+      "<path d='M10 2l-3 3M10 2l3 3M10 18l-3-3M10 18l3-3M2 10l3-3M2 10l3 3M18 10l-3-3M18 10l-3 3'/>",
+      "</g></svg>",
+    ].join('')
+
     function CassetteIcon() {
       return h(
         'svg',
@@ -1075,6 +1089,8 @@ window.__ModuleLoader__.load({
           '.talker-tb-btn:hover:not(:disabled) { background: #3aa389 !important; border-color: #3aa389 !important; box-shadow: 0 2px 8px rgba(46,139,117,.28); }',
           '.talker-tb-btn:active:not(:disabled) { transform: translateY(1px) scale(.98); box-shadow: none; }',
           '#root [class*="standardControls"] { gap: 5px !important; column-gap: 5px !important; }',
+          '.talker-drag { cursor: url("data:image/svg+xml;utf8,' + DRAG_CURSOR + '") 10 10, grab; }',
+          '.talker-drag:active { cursor: grabbing; }',
         ].join('\n')
         document.head.appendChild(style)
         return undefined
@@ -1314,7 +1330,7 @@ window.__ModuleLoader__.load({
 
       const button = h('button', {
         type: 'button',
-        title: 'Расшифровка аудио и видео',
+        title: 'Расшифровка аудио и видео (повторный клик закрывает панель)',
         'aria-label': 'Расшифровка аудио и видео',
         'aria-pressed': open,
         onClick: () => {
@@ -1362,6 +1378,13 @@ window.__ModuleLoader__.load({
           color: '#1f2430', boxShadow: '0 12px 32px rgba(0,0,0,.18)',
           font: '12px "Segoe UI", system-ui, sans-serif',
         },
+        onMouseDown: event => {
+          const target = event.target
+          // Тянем за любое свободное место панели, но не за элементы управления
+          if (target && target.closest && target.closest(
+            'button, a, input, textarea, select, label, [role="button"], [contenteditable="true"]')) return
+          startDrag(event)
+        },
         onDragOver: event => { event.preventDefault(); setDragging(true) },
         onDragLeave: () => setDragging(false),
         onDrop: event => {
@@ -1372,6 +1395,7 @@ window.__ModuleLoader__.load({
         },
       },
         h('div', {
+          className: 'talker-drag',
           onMouseDown: startDrag,
           title: 'Перетащите, чтобы подвинуть окно',
           style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -1406,10 +1430,11 @@ window.__ModuleLoader__.load({
                 color: tab === 'notes' ? '#1f5f50' : '#3b4250',
                 borderBottom: '2px solid ' + (tab === 'notes' ? '#2e8b75' : 'transparent') },
             }, 'Блокнот')),
-          h('button', {
-            type: 'button', onClick: () => setOpen(false),
-            style: { border: 0, background: 'transparent', fontSize: 15, cursor: 'pointer', color: '#6b7280' },
-          }, '×')),
+          h('div', {
+            className: 'talker-drag',
+            title: 'Перетащите за этот угол, чтобы подвинуть окно',
+            style: { flex: 1, alignSelf: 'stretch', minWidth: 24 },
+          })),
 
         h('input', {
           ref: inputRef, type: 'file', accept: 'audio/*,video/*',
