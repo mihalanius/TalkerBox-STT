@@ -24,6 +24,8 @@ from media_fetch import download as download_link
 SAMPLE_RATE = 16000
 CHUNK = int(SAMPLE_RATE * 0.32)
 MAX_JOBS = 20
+DOWNLOAD_TIMEOUT = 900      # 15 минут на скачивание
+INACTIVITY_SECONDS = 1800   # 30 минут без единого события — считаем зависанием
 
 
 def read_wav_mono(path):
@@ -40,6 +42,34 @@ def read_wav_mono(path):
 # --------------------------------------------------------------------------
 #  работа в дочернем процессе
 # --------------------------------------------------------------------------
+def download_with_heartbeat(config, link, workdir, send):
+    """Скачивание в отдельном потоке: раз в 10 секунд шлём признак жизни."""
+    box = {}
+
+    def run():
+        try:
+            box["ok"] = download_link(
+                link.get("url"), link.get("start"), link.get("end"),
+                ffmpeg=config.get("ffmpeg"), workdir=workdir,
+                progress=lambda text: box.__setitem__("stage", text))
+        except Exception as exc:               # noqa: BLE001 — ошибку вернём наверх
+            box["error"] = exc
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    started = time.time()
+    while thread.is_alive():
+        thread.join(timeout=10)
+        elapsed = int(time.time() - started)
+        if elapsed > DOWNLOAD_TIMEOUT:
+            raise RuntimeError("скачивание не завершилось за %d минут" % (DOWNLOAD_TIMEOUT // 60))
+        if thread.is_alive():
+            send(stage=box.get("stage") or "загрузка", progress=3)
+    if "error" in box:
+        raise box["error"]
+    return box["ok"]
+
+
 def worker_entry(config, path, speakers, names, events, remove_after, original_name="", link=None):
     """Точка входа дочернего процесса. Общается только через events (Queue)."""
     workdir = tempfile.mkdtemp(prefix="tb_tr_")
@@ -55,10 +85,8 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
             if media_root:
                 os.makedirs(media_root, exist_ok=True)
                 media_dir = tempfile.mkdtemp(prefix="media_", dir=media_root)
-            path, link_title = download_link(
-                link.get("url"), link.get("start"), link.get("end"),
-                ffmpeg=config.get("ffmpeg"), workdir=media_dir or workdir,
-                progress=lambda text: send(stage=text, progress=4))
+            path, link_title = download_with_heartbeat(
+                config, link, media_dir or workdir, send)
             media_path = path
             if media_path and not os.path.exists(media_path):
                 folder = os.path.dirname(media_path)
@@ -527,15 +555,24 @@ class JobManager:
 
     def _pump(self, job):
         events = job["_events"]
+        process = job.get("_process")
         with self.lock:
             if job["state"] != "cancelled":
                 job["state"] = "running"
+        last_event = time.time()
         while True:
             try:
-                message = events.get(timeout=3600)
+                message = events.get(timeout=5)
             except queue.Empty:
-                self._finish(job, error="таймаут расшифровки")
-                return
+                if process is not None and not process.is_alive():
+                    self._finish(job, error="процесс расшифровки завершился без результата")
+                    return
+                if time.time() - last_event > INACTIVITY_SECONDS:
+                    self._finish(job, error="нет ответа дольше %d минут"
+                                 % (INACTIVITY_SECONDS // 60))
+                    return
+                continue
+            last_event = time.time()
             finished = message.pop("finished", False)
             with self.lock:
                 if job["state"] == "cancelled":
