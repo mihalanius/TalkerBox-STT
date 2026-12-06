@@ -1138,6 +1138,12 @@ window.__ModuleLoader__.load({
           fetch('http://127.0.0.1:' + PORT + '/transcribe/status?id=' + id)
             .then(response => response.json())
             .then(data => {
+              if (!data || data.error || !data.state) {
+                stopPoll()
+                setBusy(false)
+                notify(actions, 'error', 'расшифровка: ' + ((data && data.error) || 'задача потеряна'))
+                return
+              }
               setJob(data)
               if (data.state === 'done' && soundRef.current) playDone()
               if (data.state === 'done' && sendToChatRef.current && sentRef.current !== id) {
