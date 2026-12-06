@@ -226,8 +226,19 @@ def diarize(config, samples, speakers):
     diarizer = sherpa_onnx.OfflineSpeakerDiarization(diarization)
     audio = samples.astype(np.float32) / 32768.0
     result = diarizer.process(audio)
-    return [{"start": float(seg.start), "end": float(seg.end), "speaker": int(seg.speaker)}
-            for seg in result.sort_by_start_time()]
+    segments = [{"start": float(seg.start), "end": float(seg.end), "speaker": int(seg.speaker)}
+                for seg in result.sort_by_start_time()]
+
+    # Наша модель отпечатков: границы сегментов остаются от pyannote,
+    # пересчитываются только номера спикеров.
+    engine = str(config.get("diar_engine") or "titanet")
+    model = config.get("ecapa_model")
+    if engine == "ecapa" and model and os.path.exists(model):
+        from ecapa_diar import rediarize
+        segments = rediarize(model, samples, segments, int(speakers),
+                             float(config.get("diar_threshold", 0.44)),
+                             threads=threads)
+    return segments
 
 
 BLOCK_SECONDS = 15
