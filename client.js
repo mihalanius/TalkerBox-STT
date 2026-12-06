@@ -1011,7 +1011,9 @@ window.__ModuleLoader__.load({
     // Панель живёт в модуле: переключение чатов пересоздаёт компонент, но задача
     // на сервере продолжается — состояние и опрос должны это пережить.
     const BG = { open: false, job: null, id: '', lastId: '', timer: null, busy: false,
-                 sent: '', listeners: new Set() }
+                 sent: '', listeners: new Set(),
+                 ui: { speakers: '0', names: '', title: '', tab: 'file', link: '',
+                       rangeFrom: '00:00:00', rangeTo: '00:00:00' } }
     const bgEmit = () => { BG.listeners.forEach(fn => { try { fn(BG.job) } catch (error) { /* пусто */ } }) }
     const bgStop = () => {
       if (BG.timer) clearInterval(BG.timer)
@@ -1041,11 +1043,11 @@ window.__ModuleLoader__.load({
     function TranscribeButton(props) {
       const actions = props.inputActions
       const [open, setOpen] = React.useState(BG.open)
-      const [speakers, setSpeakers] = React.useState('0')
-      const [names, setNames] = React.useState('')
+      const [speakers, setSpeakers] = React.useState(BG.ui.speakers)
+      const [names, setNames] = React.useState(BG.ui.names)
       const [file, setFile] = React.useState(null)
-      const [title, setTitle] = React.useState('')
-      const [tab, setTab] = React.useState('file')
+      const [title, setTitle] = React.useState(BG.ui.title)
+      const [tab, setTab] = React.useState(BG.ui.tab)
       const [notes, setNotes] = React.useState(() => {
         try {
           return window.localStorage.getItem('talker.notepad') || ''
@@ -1053,9 +1055,9 @@ window.__ModuleLoader__.load({
           return ''
         }
       })
-      const [link, setLink] = React.useState('')
-      const [rangeFrom, setRangeFrom] = React.useState('00:00:00')
-      const [rangeTo, setRangeTo] = React.useState('00:00:00')
+      const [link, setLink] = React.useState(BG.ui.link)
+      const [rangeFrom, setRangeFrom] = React.useState(BG.ui.rangeFrom)
+      const [rangeTo, setRangeTo] = React.useState(BG.ui.rangeTo)
       const [soundOn, setSoundOn] = React.useState(() => {
         try {
           const stored = window.localStorage.getItem('talker.transcribe.sound')
@@ -1152,6 +1154,10 @@ window.__ModuleLoader__.load({
       }, [])
 
       React.useEffect(() => { BG.open = open }, [open])
+
+      React.useEffect(() => {
+        Object.assign(BG.ui, { speakers, names, title, tab, link, rangeFrom, rangeTo })
+      }, [speakers, names, title, tab, link, rangeFrom, rangeTo])
 
       React.useEffect(() => {
         const listener = data => {
