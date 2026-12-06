@@ -1187,14 +1187,21 @@ window.__ModuleLoader__.load({
           rows.push('')
           rows.push('Инструкция: ' + result.instructions + ' — прочитай этот файл до начала работы.')
         }
+        if (Number(result.recovered_count) > 0) {
+          rows.push('Довычитка: восстановлено ' + fmtClock(result.recovered_seconds) +
+            ' записи, реплик ' + result.recovered_count + ' — в тексте помечены «(восст.)», ' +
+            'спикер унаследован от ближайшей реплики')
+        }
         if (result.rules) rows.push('Правила редактуры: ' + result.rules)
         if (result.asr_rules) rows.push('Правила вычитки: ' + result.asr_rules)
         const covered = Number(result.duration) > 0
           ? Math.min(100, Math.round(100 * Number(result.speech || 0) / Number(result.duration)))
           : 0
         const shown = gaps.slice(0, 6).map(gap => gap.span).join(', ')
+        const before = Number(result.coverage_before || 0)
         rows.push('Сводка: ' + fmtClock(result.duration) + ' записи, в репликах ' +
-          fmtClock(result.speech) + ' (' + covered + '%)' +
+          fmtClock(result.speech) + ' (' + covered + '%' +
+          (before && before < covered ? ', до довычитки ' + before + '%' : '') + ')' +
           ', пропусков > 15 с: ' + gaps.length +
           (gaps.length ? ' (' + shown + (gaps.length > 6 ? ' и ещё ' + (gaps.length - 6) : '') + ')' : '') +
           ', меток спикера: ' + labels + ' — это число меток движка, а не людей')

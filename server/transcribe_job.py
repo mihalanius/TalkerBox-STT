@@ -6,6 +6,7 @@
 результат приходят через multiprocessing.Queue.
 """
 import multiprocessing
+from collections import OrderedDict
 import os
 import queue
 import shutil
@@ -87,6 +88,8 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
             text = plain
             payload = {"segments": rows, "text": text, "duration": round(duration, 1),
                        "diarization": False, "solo": True,
+                       "coverage_before": 100,
+                       "recovered_seconds": 0.0, "recovered_count": 0,
                        "timed": "\n".join("[%s] %s" % (format_time(row["start"]), row["text"])
                                            for row in rows)}
         else:
@@ -102,17 +105,19 @@ def worker_entry(config, path, speakers, names, events, remove_after, original_n
                  segments_total=len(segments), warning=warning)
 
             rows = transcribe(config, samples, segments, send)
-            text = "\n".join(
-                "[%d:%02d] %s: %s" % (int(row["start"]) // 60, int(row["start"]) % 60,
-                                      speaker_name(row["speaker"], names), row["text"])
-                for row in rows)
+            coverage_before = round(100.0 * covered_seconds(rows) / max(1.0, duration))
+            rows, recovered_seconds, recovered_count = recovery_pass(
+                config, samples, rows, duration, send, names)
+            text = format_rows(rows, names)
             payload = {"segments": rows, "text": text, "duration": round(duration, 1),
                        "diarization": warning is None, "solo": False,
-                       "timed": text}
+                       "timed": text,
+                       "coverage_before": coverage_before,
+                       "recovered_seconds": recovered_seconds,
+                       "recovered_count": recovered_count}
         rows = payload.get("segments") or []
         payload["labels"] = len({row.get("speaker") for row in rows})
-        payload["speech"] = round(sum(max(0.0, float(row.get("end", 0)) - float(row.get("start", 0)))
-                                      for row in rows), 1)
+        payload["speech"] = round(covered_seconds(rows), 1)
         payload["gaps"] = find_gaps(rows, duration)
         payload["input_name"] = original_name or os.path.basename(path)
 
@@ -230,6 +235,123 @@ BLOCK_SECONDS = 15
 
 def format_time(seconds):
     return "%d:%02d" % (int(seconds) // 60, int(seconds) % 60)
+
+
+RECOVERY_MIN_GAP = 4.0      # короче — не трогаем, там обычно пауза или шум
+RECOVERY_MAX_SECONDS = 3600  # предохранитель: не довычитывать больше часа за проход
+
+
+def spread_block_times(timed, block_seconds=BLOCK_SECONDS):
+    """Делит время 15-секундного блока между предложениями пропорционально длине.
+
+    transcribe_solo ставит всем предложениям одного блока время его начала —
+    для тайм-кодов в оглавлении это слишком грубо.
+    """
+    groups = OrderedDict()
+    for item in timed:
+        key = round(float(item["start"]), 1)
+        groups.setdefault(key, []).append(item)
+    for block_start, items in groups.items():
+        block_end = block_start + block_seconds
+        weights = [max(1, len(str(item.get("text") or ""))) for item in items]
+        total = float(sum(weights))
+        cursor = block_start
+        for item, weight in zip(items, weights):
+            share = (block_end - block_start) * weight / total
+            yield item, cursor, min(block_end, cursor + share)
+            cursor += share
+
+
+def covered_seconds(rows):
+    """Длина записи, покрытая репликами, без двойного счёта перекрытий.
+
+    В восстановленных участках несколько предложений делят один 15-секундный блок,
+    поэтому простая сумма длительностей завышает покрытие.
+    """
+    spans = sorted((float(row.get("start") or 0), float(row.get("end") or 0)) for row in rows)
+    total = 0.0
+    start = end = None
+    for left, right in spans:
+        if end is None:
+            start, end = left, right
+        elif left <= end:
+            end = max(end, right)
+        else:
+            total += end - start
+            start, end = left, right
+    if end is not None:
+        total += end - start
+    return total
+
+
+def nearest_speaker(rows, moment):
+    """Спикер для восстановленного участка: ближайшая реплика до него, иначе первая."""
+    best = None
+    for row in rows:
+        end = float(row.get("end") or 0)
+        if end <= moment and (best is None or end >= float(best.get("end") or 0)):
+            best = row
+    if best is None and rows:
+        best = min(rows, key=lambda row: float(row.get("start") or 0))
+    return int(best["speaker"]) if best else 0
+
+
+def recovery_pass(config, samples, rows, duration, send, names=None):
+    """Второй проход по участкам, которые диаризация не увидела.
+
+    Модель сегментации иногда «слепнет» и выбрасывает куски речи целиком. Здесь
+    такие участки распознаются тем же движком без диаризации, по предложениям.
+    Спикер наследуется от ближайшей реплики и помечается флагом recovered.
+    """
+    gaps = find_gaps(rows, duration, min_len=RECOVERY_MIN_GAP)
+    if not gaps:
+        return rows, 0.0, 0
+    total = sum(float(gap["end"]) - float(gap["start"]) for gap in gaps)
+    if total > RECOVERY_MAX_SECONDS:
+        send(stage="довычитка", warning="пропусков больше часа — довычитка пропущена")
+        return rows, 0.0, 0
+
+    recovered, covered = [], 0.0
+    for index, gap in enumerate(gaps):
+        start, end = float(gap["start"]), float(gap["end"])
+        piece = samples[int(start * SAMPLE_RATE):int(end * SAMPLE_RATE)]
+        if piece.size < int(SAMPLE_RATE * RECOVERY_MIN_GAP):
+            continue
+        send(stage="довычитка %d из %d" % (index + 1, len(gaps)),
+             progress=88 + int(10 * (index + 1) / max(1, len(gaps))))
+        try:
+            _plain, timed = transcribe_solo(config, piece, lambda **kwargs: None)
+        except Exception:
+            continue
+        speaker = nearest_speaker(rows, start)
+        for item, item_start, item_end in spread_block_times(timed):
+            body = str(item.get("text") or "").strip()
+            if len(body) < 3:
+                continue
+            recovered.append({
+                "start": round(min(duration, start + item_start), 1),
+                "end": round(min(duration, start + item_end), 1),
+                "speaker": speaker,
+                "text": body,
+                "recovered": True,
+            })
+        covered += end - start
+    if not recovered:
+        return rows, 0.0, 0
+    merged = sorted(list(rows) + recovered, key=lambda row: float(row.get("start") or 0))
+    return merged, round(covered, 1), len(recovered)
+
+
+def format_rows(rows, names=None):
+    """Текст расшифровки. Восстановленные вторым проходом реплики помечены «(восст.)»."""
+    lines = []
+    for row in rows:
+        label = speaker_name(row.get("speaker", 0), names or [])
+        if row.get("recovered"):
+            label += " (восст.)"
+        lines.append("[%d:%02d] %s: %s" % (int(row["start"]) // 60, int(row["start"]) % 60,
+                                           label, row["text"]))
+    return "\n".join(lines)
 
 
 def find_gaps(rows, duration, min_len=15.0):
