@@ -22,7 +22,9 @@ window.__ModuleLoader__.load({
       // портала нет — отрисуем внутри
     }
     const PORT = 8770
-    const SILENCE_MS = 8000      // столько тишины в эфире — считаем, что связь потеряна
+    // Тишина в эфире — это норма: человек думает или молчит. Связь считаем потерянной,
+    // только если сервис молчит 30 с (он шлёт heartbeat раз в 2 с).
+    const SILENCE_MS = 30000
 
     function notify(actions, level, text) {
       try {
@@ -236,7 +238,7 @@ window.__ModuleLoader__.load({
         if (!recording) return undefined
         const timer = setInterval(() => {
           if (Date.now() - lastMsgRef.current > SILENCE_MS) {
-            notify(actions, 'error', 'связь с сервисом распознавания потерялась — начинайте заново')
+            notify(actions, 'error', 'связь с сервисом распознавания потерялась — запись остановлена')
             try {
               if (socketRef.current) socketRef.current.close()
             } catch {

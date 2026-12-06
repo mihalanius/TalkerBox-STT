@@ -648,7 +648,14 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
             restarts = 0
             audio_seconds = 0.0
             pending = []
+            last_beat = time.monotonic()
             while state["recording"]:
+                # Пока человек молчит, движок не выдаёт ни слова, и клиентский сторож
+                # решает, что связь потеряна. Раз в 2 секунды подаём признак жизни.
+                now = time.monotonic()
+                if now - last_beat >= 2.0:
+                    last_beat = now
+                    await send({"type": "tick"})
                 chunk = await loop.run_in_executor(None, recorder.read, 0.2)
                 if chunk is None:
                     # поток мог замолчать (USB-микрофон, сон устройства) — поднимаем заново
