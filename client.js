@@ -144,7 +144,6 @@ window.__ModuleLoader__.load({
 
     function MicButton(props) {
       const actions = props.inputActions
-      const sessionId = props && props.sessionId
       const draft = typeof props.useInput === 'function'
         ? props.useInput(state => state.draft)
         : ''
@@ -1043,6 +1042,7 @@ window.__ModuleLoader__.load({
 
     function TranscribeButton(props) {
       const actions = props.inputActions
+      const sessionId = props && props.sessionId
       const [open, setOpen] = React.useState(BG.open)
       const [speakers, setSpeakers] = React.useState(BG.ui.speakers)
       const [names, setNames] = React.useState(BG.ui.names)
