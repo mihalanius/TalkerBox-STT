@@ -1008,9 +1008,39 @@ window.__ModuleLoader__.load({
           index < 2 ? h('span', { style: { color: '#8b93a1', margin: '0 1px' } }, ':') : null)))
     }
 
+    // Панель живёт в модуле: переключение чатов пересоздаёт компонент, но задача
+    // на сервере продолжается — состояние и опрос должны это пережить.
+    const BG = { open: false, job: null, id: '', lastId: '', timer: null, busy: false,
+                 sent: '', listeners: new Set() }
+    const bgEmit = () => { BG.listeners.forEach(fn => { try { fn(BG.job) } catch (error) { /* пусто */ } }) }
+    const bgStop = () => {
+      if (BG.timer) clearInterval(BG.timer)
+      BG.timer = null
+      BG.busy = false
+    }
+    const bgFetch = () => {
+      if (!BG.id) return
+      fetch('http://127.0.0.1:' + PORT + '/transcribe/status?id=' + BG.id)
+        .then(response => response.json())
+        .then(data => {
+          BG.job = data || null
+          const terminal = data && (data.state === 'done' || data.state === 'error' || data.state === 'cancelled')
+          if (!data || !data.state || terminal) bgStop()
+          bgEmit()
+        })
+        .catch(() => { /* сервис занят — следующий тик */ })
+    }
+    const bgStart = id => {
+      if (BG.timer) clearInterval(BG.timer)
+      BG.id = id
+      BG.busy = true
+      BG.timer = setInterval(bgFetch, 800)
+      bgFetch()
+    }
+
     function TranscribeButton(props) {
       const actions = props.inputActions
-      const [open, setOpen] = React.useState(false)
+      const [open, setOpen] = React.useState(BG.open)
       const [speakers, setSpeakers] = React.useState('0')
       const [names, setNames] = React.useState('')
       const [file, setFile] = React.useState(null)
@@ -1035,8 +1065,8 @@ window.__ModuleLoader__.load({
         }
       })
       const soundRef = React.useRef(true)
-      const [job, setJob] = React.useState(null)
-      const [busy, setBusy] = React.useState(false)
+      const [job, setJob] = React.useState(BG.job)
+      const [busy, setBusy] = React.useState(BG.busy)
       const [dragging, setDragging] = React.useState(false)
       const inputRef = React.useRef(null)
       const pollRef = React.useRef(null)
@@ -1121,46 +1151,42 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
-      React.useEffect(() => () => {
-        if (pollRef.current) clearInterval(pollRef.current)
+      React.useEffect(() => { BG.open = open }, [open])
+
+      React.useEffect(() => {
+        const listener = data => {
+          setJob(data)
+          setBusy(BG.busy)
+          if (!data) return
+          if (!data.state && data.error) {
+            notify(actions, 'error', 'расшифровка: ' + data.error)
+            return
+          }
+          const terminal = data.state === 'done' || data.state === 'error' || data.state === 'cancelled'
+          if (!terminal) return
+          const startMs = data.created ? data.created * 1000 : startedRef.current
+          setFinalElapsed(Math.max(0, Math.floor((Date.now() - startMs) / 1000)))
+          if (data.state === 'done') {
+            if (soundRef.current) playDone()
+            if (sendToChatRef.current && BG.sent !== BG.lastId) {
+              BG.sent = BG.lastId
+              sendTranscriptToChat(data)
+            }
+            notify(actions, 'info', 'расшифровка готова')
+          }
+          if (data.state === 'error') notify(actions, 'error', 'расшифровка: ' + (data.error || 'ошибка'))
+        }
+        BG.listeners.add(listener)
+        if (BG.job) listener(BG.job)
+        return () => { BG.listeners.delete(listener) }
       }, [])
 
-      const stopPoll = () => {
-        if (pollRef.current) {
-          clearInterval(pollRef.current)
-          pollRef.current = null
-        }
-      }
-
       const poll = id => {
-        stopPoll()
-        pollRef.current = setInterval(() => {
-          fetch('http://127.0.0.1:' + PORT + '/transcribe/status?id=' + id)
-            .then(response => response.json())
-            .then(data => {
-              if (!data || data.error || !data.state) {
-                stopPoll()
-                setBusy(false)
-                notify(actions, 'error', 'расшифровка: ' + ((data && data.error) || 'задача потеряна'))
-                return
-              }
-              setJob(data)
-              if (data.state === 'done' && soundRef.current) playDone()
-              if (data.state === 'done' && sendToChatRef.current && sentRef.current !== id) {
-                sentRef.current = id
-                sendTranscriptToChat(data)
-              }
-              if (data.state === 'done' || data.state === 'error' || data.state === 'cancelled') {
-                stopPoll()
-                setBusy(false)
-                const startMs = data.created ? data.created * 1000 : startedRef.current
-                setFinalElapsed(Math.max(0, Math.floor((Date.now() - startMs) / 1000)))
-                if (data.state === 'done') notify(actions, 'info', 'расшифровка готова')
-                if (data.state === 'error') notify(actions, 'error', 'расшифровка: ' + (data.error || 'ошибка'))
-              }
-            })
-            .catch(() => { /* сервис занят — попробуем на следующем тике */ })
-        }, 800)
+        BG.sent = ''
+        BG.lastId = id
+        setJob(null)
+        setBusy(true)
+        bgStart(id)
       }
 
       const sendToChatRef = React.useRef(true)
