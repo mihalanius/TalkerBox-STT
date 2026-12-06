@@ -898,7 +898,7 @@ window.__ModuleLoader__.load({
       return h('span', {
         ref: boxRef,
         style: { display: 'inline-flex', alignItems: 'center', gap: 4,
-                 marginLeft: -4, marginRight: -4 },
+                 marginLeft: -1, marginRight: -1 },
         onPointerEnter: refreshMics,
       }, pulseStyle, micSelect, timer, button, dialog)
     }
@@ -1072,7 +1072,7 @@ window.__ModuleLoader__.load({
           '.talker-tb-btn { transition: background .15s, border-color .15s, box-shadow .15s, transform .06s; }',
           '.talker-tb-btn:hover:not(:disabled) { background: #3aa389 !important; border-color: #3aa389 !important; box-shadow: 0 2px 8px rgba(46,139,117,.28); }',
           '.talker-tb-btn:active:not(:disabled) { transform: translateY(1px) scale(.98); box-shadow: none; }',
-          '#root [class*="standardControls"] { gap: 4px !important; column-gap: 4px !important; }',
+          '#root [class*="standardControls"] { gap: 5px !important; column-gap: 5px !important; }',
         ].join('\n')
         document.head.appendChild(style)
         return undefined
@@ -1683,7 +1683,7 @@ window.__ModuleLoader__.load({
 
       const panelNode = createPortal ? createPortal(panel, document.body) : panel
       return h('span', { style: { display: 'inline-flex', alignItems: 'center',
-                                  marginLeft: -4, marginRight: -4 } }, button, panelNode)
+                                  marginLeft: -1, marginRight: -1 } }, button, panelNode)
     }
 
     return {
