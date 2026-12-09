@@ -1079,6 +1079,7 @@ window.__ModuleLoader__.load({
       const [finalElapsed, setFinalElapsed] = React.useState(0)
       const startedRef = React.useRef(Date.now())
       const [sendToChat, setSendToChat] = React.useState(true)
+      const [trial, setTrial] = React.useState(null)
       const [polish, setPolish] = React.useState(() => {
         try {
           const stored = window.localStorage.getItem('talker.transcribe.polish')
@@ -1156,6 +1157,16 @@ window.__ModuleLoader__.load({
       }, [])
 
       React.useEffect(() => { BG.open = open }, [open])
+
+      React.useEffect(() => {
+        if (!open) return
+        let alive = true
+        fetch('http://127.0.0.1:' + PORT + '/trial')
+          .then(response => response.json())
+          .then(data => { if (alive) setTrial(data) })
+          .catch(() => {})
+        return () => { alive = false }
+      }, [open])
 
       React.useEffect(() => {
         Object.assign(BG.ui, { speakers, names, title, tab, link, rangeFrom, rangeTo })
@@ -1321,6 +1332,10 @@ window.__ModuleLoader__.load({
 
       const startFile = async picked => {
         if (!picked || busy) return
+        if (trial && trial.expired) {
+          notify(actions, 'error', trial.message || 'пробный период истёк')
+          return
+        }
         setFile(picked)
         setBusy(true)
         setJob(null)
@@ -1348,6 +1363,10 @@ window.__ModuleLoader__.load({
       const startLink = async () => {
         const url = link.trim()
         if (!url || busy) return
+        if (trial && trial.expired) {
+          notify(actions, 'error', trial.message || 'пробный период истёк')
+          return
+        }
         setBusy(true)
         setJob(null)
         setFinalElapsed(0)
@@ -1732,7 +1751,12 @@ window.__ModuleLoader__.load({
             ),
         h('div', { style: { marginTop: 10, display: 'flex', alignItems: 'center',
                             justifyContent: 'space-between', gap: 8 } },
-          h('span', { style: { fontSize: 10.5, color: '#8b93a1' } }, 'TalkerBox STT · v1.0.0'),
+          h('span', { style: { fontSize: 10.5, color: '#8b93a1' } },
+        trial
+          ? (trial.expired
+              ? 'TalkerBox STT · пробный период истёк'
+              : 'TalkerBox STT · пробный период: ' + Math.ceil(trial.days_left) + ' дн.')
+          : 'TalkerBox STT · v1.0.0'),
           tab === 'link'
             ? h('button', {
             type: 'button',

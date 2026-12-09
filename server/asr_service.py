@@ -35,6 +35,45 @@ from transcribe_job import JobManager
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIARIZATION_DIR = os.path.join(BASE_DIR, "..", "models", "diarization")
+
+# Пробный период: 30 дней с первого запуска. Файл лежит ВНЕ папки плагина,
+# поэтому переустановка плагина период не сбрасывает.
+TRIAL_DAYS = 30
+TRIAL_FILE = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+                          "TalkerVoice", "trial.json")
+TRIAL_MESSAGE = ("Пробный период 30 дней истёк. Чтобы продолжить пользоваться "
+                 "TalkerBox STT, обратитесь к разработчику.")
+
+
+def trial_state():
+    """Сколько дней осталось от пробного периода."""
+    try:
+        folder = os.path.dirname(TRIAL_FILE)
+        os.makedirs(folder, exist_ok=True)
+        started = 0.0
+        if os.path.exists(TRIAL_FILE):
+            with open(TRIAL_FILE, encoding="utf-8") as fd:
+                started = float((json.load(fd) or {}).get("started") or 0)
+        if started <= 0:
+            started = time.time()
+            with open(TRIAL_FILE, "w", encoding="utf-8", newline="\n") as fd:
+                json.dump({"started": started, "days": TRIAL_DAYS}, fd)
+            print("TRIAL_START", time.strftime("%Y-%m-%d %H:%M", time.localtime(started)),
+                  flush=True)
+        left = TRIAL_DAYS - (time.time() - started) / 86400.0
+        return {"started": started, "days_left": max(0.0, round(left, 1)),
+                "expired": left <= 0}
+    except Exception as exc:                      # noqa: BLE001
+        print("TRIAL_ERROR", exc, flush=True)
+        return {"started": 0.0, "days_left": float(TRIAL_DAYS), "expired": False}
+
+
+def trial_denied():
+    """Ответ 403, если пробный период закончился; иначе None."""
+    from fastapi.responses import JSONResponse
+    if trial_state()["expired"]:
+        return JSONResponse({"error": TRIAL_MESSAGE}, status_code=403)
+    return None
 DEFAULT_MODEL = os.path.join(BASE_DIR, "..", "models", "GigaAM-v4-onnx")
 SAMPLE_RATE = 16000
 BLOCK = 1600                 # 100 мс
@@ -582,8 +621,17 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
         return {"status": "ok", "engine": "loaded" if holder.loaded else "idle",
                 "model": holder.model_dir, "pid": os.getpid()}
 
+    @app.get("/trial")
+    def trial():
+        state = trial_state()
+        return {"days_left": state["days_left"], "expired": state["expired"],
+                "days": TRIAL_DAYS, "message": TRIAL_MESSAGE}
+
     @app.post("/transcribe")
     async def transcribe(request: Request):
+        denied = trial_denied()
+        if denied is not None:
+            return denied
         raw = await request.body()
         if not raw:
             return JSONResponse({"error": "пустое тело"}, status_code=400)
@@ -617,6 +665,14 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
     @app.websocket("/stream")
     async def stream(ws: WebSocket):
         await ws.accept()
+        if trial_state()["expired"]:
+            try:
+                await ws.send_text(json.dumps({"type": "error", "text": TRIAL_MESSAGE},
+                                              ensure_ascii=False))
+                await ws.close()
+            except Exception:
+                pass
+            return
         loop = asyncio.get_running_loop()
         recorder = Recorder(get_device())
         state = {"engine": None, "raw": "", "recording": False, "reset_pending": False,
@@ -839,6 +895,9 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
     @app.post("/transcribe/upload")
     async def transcribe_upload(request: Request, name: str = "", speakers: int = -1,
                                 names: str = "", title: str = ""):
+        denied = trial_denied()
+        if denied is not None:
+            return denied
         suffix = os.path.splitext(name)[1] or ".bin"
         handle, path = tempfile.mkstemp(prefix="tb_upload_", suffix=suffix)
         try:
@@ -860,6 +919,9 @@ def build_app(holder, get_device, dictionary_path, model_dir=None):
     @app.post("/transcribe/link")
     async def transcribe_link(url: str = "", start: str = "", end: str = "",
                               speakers: int = 0, names: str = "", title: str = ""):
+        denied = trial_denied()
+        if denied is not None:
+            return denied
         if not url.startswith(("http://", "https://")):
             return JSONResponse({"error": "нужна ссылка http(s)"}, status_code=400)
         names_list = [item.strip() for item in names.split(",")] if names else []
