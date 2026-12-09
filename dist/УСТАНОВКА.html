@@ -1,248 +1,105 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<title>Talker Voice — установка плагина для DeepSeek Harness</title>
+<meta charset="utf-8">
+<title>TalkerBox STT — установка</title>
 <style>
-  :root {
-    --bg: #16161e; --panel: #1f2335; --panel2: #24283b; --line: #2f334d;
-    --text: #c8d3f5; --dim: #8b93b8; --green: #00c25a; --blue: #82aaff;
-    --yellow: #e0af68; --red: #f7768e;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.65 "Segoe UI", system-ui, sans-serif;
-    padding: 40px 20px 80px;
-  }
-  .wrap { max-width: 900px; margin: 0 auto; }
-  header { border-bottom: 1px solid var(--line); padding-bottom: 22px; margin-bottom: 28px; }
-  h1 { margin: 0 0 6px; font-size: 28px; color: #fff; letter-spacing: .2px; }
-  h1 span { color: var(--green); }
-  .lead { color: var(--dim); margin: 0; font-size: 15px; }
-  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  .pill {
-    background: var(--panel2); border: 1px solid var(--line); border-radius: 999px;
-    padding: 3px 12px; font-size: 12.5px; color: var(--dim);
-  }
-  .pill b { color: var(--green); font-weight: 600; }
-  h2 {
-    margin: 38px 0 14px; font-size: 19px; color: #fff;
-    padding-bottom: 8px; border-bottom: 1px solid var(--line);
-  }
-  h3 { margin: 24px 0 8px; font-size: 15.5px; color: var(--blue); }
-  p { margin: 10px 0; }
-  a { color: var(--blue); }
-  code {
-    background: var(--panel2); border: 1px solid var(--line); border-radius: 4px;
-    padding: 1px 6px; font: 13px "Cascadia Mono", Consolas, monospace; color: var(--green);
-  }
-  pre {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    padding: 14px 16px; overflow: auto; font: 13px/1.55 "Cascadia Mono", Consolas, monospace;
-    color: var(--text);
-  }
-  pre b { color: var(--green); font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--dim); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; }
-  td code { white-space: nowrap; }
-  .toc {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-    padding: 16px 20px; margin: 24px 0;
-  }
-  .toc ol { margin: 8px 0 0; padding-left: 22px; columns: 2; column-gap: 28px; }
-  .toc li { margin: 4px 0; }
-  .toc a { text-decoration: none; }
-  .note, .ok, .bad {
-    border-radius: 10px; padding: 12px 16px; margin: 14px 0; font-size: 14px;
-    border-left: 3px solid var(--yellow); background: rgba(224,175,104,.08);
-  }
-  .ok { border-left-color: var(--green); background: rgba(0,194,90,.08); }
-  .bad { border-left-color: var(--red); background: rgba(247,118,142,.08); }
-  ol.steps { counter-reset: step; list-style: none; padding-left: 0; }
-  ol.steps > li {
-    position: relative; padding: 2px 0 18px 46px; border-left: 1px dashed var(--line);
-    margin-left: 14px;
-  }
-  ol.steps > li::before {
-    counter-increment: step; content: counter(step);
-    position: absolute; left: -15px; top: 0; width: 29px; height: 29px;
-    display: flex; align-items: center; justify-content: center;
-    border-radius: 50%; background: var(--panel2); border: 1px solid var(--green);
-    color: var(--green); font-weight: 700; font-size: 14px;
-  }
-  ol.steps > li:last-child { border-left: none; }
-  .kbd {
-    background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px;
-    border-radius: 5px; padding: 1px 7px; font-size: 12.5px;
-  }
-  footer { margin-top: 48px; color: var(--dim); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 16px; }
+  body { font-family: "Segoe UI", Arial, sans-serif; background: #f6f8fb; color: #1d2430;
+         margin: 0; padding: 32px 16px; }
+  .card { max-width: 820px; margin: 0 auto; background: #fff; border-radius: 14px;
+          box-shadow: 0 6px 24px rgba(24,36,54,.10); padding: 32px 36px 40px; }
+  h1 { font-size: 26px; margin: 0 0 6px; color: #14324f; }
+  .sub { color: #6b7686; margin-bottom: 24px; }
+  h2 { font-size: 19px; margin: 26px 0 10px; color: #14324f; }
+  ol, ul { padding-left: 22px; line-height: 1.6; }
+  code { background: #eef2f7; border-radius: 4px; padding: 1px 5px; font-size: 13px; }
+  .note { background: #fff7e0; border-left: 4px solid #e8b23a; padding: 12px 16px;
+          border-radius: 8px; margin: 18px 0; }
+  .ok { background: #eaf7ef; border-left: 4px solid #2e8b57; padding: 12px 16px;
+        border-radius: 8px; margin: 18px 0; }
+  table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e6ebf2; vertical-align: top; }
+  th { color: #47566b; font-weight: 600; }
+  a { color: #1f6feb; }
+  .small { color: #6b7686; font-size: 13px; }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="card">
+  <h1>TalkerBox STT</h1>
+  <div class="sub">Плагин для DeepSeek Harness: диктовка голосом и расшифровка аудио/видео
+    с определением говорящих. Пробный период — 30 дней.</div>
 
-<header>
-  <h1>Talker <span>Voice</span> — голосовой ввод для DeepSeek Harness</h1>
-  <p class="lead">Кнопка микрофона в поле ввода: нажали, продиктовали, поправили слова, отправили.
-  Распознавание локальное — русская модель GigaAM-v4 (ONNX, int8), без облака и подписок.</p>
-  <div class="pills">
-    <span class="pill">Windows 10/11 x64</span>
-    <span class="pill">Python <b>3.11+</b></span>
-    <span class="pill">Модель <b>240 МБ</b></span>
-    <span class="pill">ОЗУ в работе <b>~370 МБ</b></span>
-    <span class="pill">Интернет нужен <b>только на установку</b></span>
-  </div>
-</header>
+  <h2>1. Что нужно</h2>
+  <ul>
+    <li>Windows 10 или 11 (64-бит);</li>
+    <li>установленный <b>DeepSeek Harness</b>;</li>
+    <li><b>Python 3.11+</b> — установщик проверит и подскажет, если нет;</li>
+    <li>около 1,5 ГБ свободного места и интернет при установке.</li>
+  </ul>
 
-<div class="toc">
-  <b>Содержание</b>
+  <h2>2. Распаковать архив</h2>
   <ol>
-    <li><a href="#need">Что нужно</a></li>
-    <li><a href="#content">Что в папке</a></li>
-    <li><a href="#install">Установка по шагам</a></li>
-    <li><a href="#use">Как пользоваться</a></li>
-    <li><a href="#config">Настройки</a></li>
-    <li><a href="#memory">Память и фон</a></li>
-    <li><a href="#remove">Удаление</a></li>
-    <li><a href="#trouble">Если не работает</a></li>
-    <li><a href="#license">Лицензии</a></li>
+    <li>Найдите скачанный <code>TalkerBox-STT-v1.3.3.zip</code> (~350 МБ).</li>
+    <li>Правый клик → <b>«Извлечь всё…»</b>, например в <code>D:\TalkerBox-STT</code>.</li>
+    <li>Распаковывайте целиком: внутри должна быть папка <code>plugin</code> и файл
+        <code>УСТАНОВИТЬ.bat</code>.</li>
   </ol>
-</div>
 
-<h2 id="need">1. Что нужно</h2>
-<table>
-  <tr><th>Требование</th><th>Значение</th></tr>
-  <tr><td>ОС</td><td>Windows 10/11 x64</td></tr>
-  <tr><td>Harness</td><td>DeepSeek Harness Desktop (проверено на 0.2.2)</td></tr>
-  <tr><td>Python</td><td>3.11 или новее, рекомендуется 3.13 x64</td></tr>
-  <tr><td>Диск</td><td>~1 ГБ (модель 240 МБ + окружение ~150 МБ)</td></tr>
-  <tr><td>ОЗУ</td><td>4 ГБ свободных рекомендуется</td></tr>
-  <tr><td>Интернет</td><td>только при установке пакетов (~40 МБ)</td></tr>
-</table>
+  <h2>3. Запустить установку</h2>
+  <ol>
+    <li>Откройте распакованную папку.</li>
+    <li>Дважды щёлкните <code>УСТАНОВИТЬ.bat</code>.</li>
+    <li>Дождитесь надписи «Готово» (несколько минут: создаётся окружение и ставятся пакеты).</li>
+  </ol>
+  <div class="note">Если Windows покажет предупреждение SmartScreen — «Подробнее» →
+    «Выполнить в любом случае». Файл собран локально, без подписи.</div>
 
-<h2 id="content">2. Что в папке</h2>
-<pre>
-Talker Voice Plugin\
-  <b>УСТАНОВИТЬ.bat</b>       создаёт окружение и ставит пакеты
-  УСТАНОВКА.md / .html     инструкция
-  ЧИТАТЬ ПЕРВЫМ.txt        короткая памятка
-  <b>plugin\</b>                сам плагин — ЭТУ папку добавляют в Harness
-    index.js               host: поднимает и гасит сервис
-    client.js              кнопка микрофона в поле ввода
-    cordis.patch.yml       настройки по умолчанию
-    server\                сервис распознавания (Python)
-    models\GigaAM-v4-onnx  модель, int8 — 240 МБ
-    venv\                  появится после УСТАНОВИТЬ.bat
-</pre>
+  <h2>4. Перезапустить Harness</h2>
+  <ol>
+    <li>Закройте DeepSeek Harness полностью и запустите снова.</li>
+    <li>В поле ввода появятся два значка: <b>микрофон</b> (диктовка) и <b>кассета</b>
+        (расшифровка файлов и ссылок).</li>
+  </ol>
+  <div class="ok">Значки появились — установка прошла успешно.</div>
 
-<h2 id="install">3. Установка по шагам</h2>
-<ol class="steps">
-  <li>
-    <h3>Распакуйте архив</h3>
-    <p>В любое место, например <code>D:\DSH\Talker Voice Plugin</code>. Права администратора не нужны, путь может быть любым.</p>
-  </li>
-  <li>
-    <h3>Запустите <code>УСТАНОВИТЬ.bat</code></h3>
-    <p>Скрипт найдёт Python, создаст отдельное окружение <code>plugin\venv</code>, поставит пакеты
-    (numpy, onnxruntime, sentencepiece, sounddevice, fastapi, uvicorn, websockets) и проверит модель.
-    Первый запуск — несколько минут.</p>
-    <p>Проверка без установки: <code>УСТАНОВИТЬ.bat --check</code></p>
-  </li>
-  <li>
-    <h3>Добавьте плагин в Harness</h3>
-    <p>Откройте <b>Plugins → Add plugin</b> и выберите папку установки:</p>
-      <pre>%LOCALAPPDATA%\TalkerVoice\plugin</pre>
-      <p>Плагин копируется туда скриптом установки, поэтому архив после установки можно удалить. Папку не удаляйте и не перемещайте — Harness подключает её ссылкой из профиля.</p>
-    <pre>...\Talker Voice Plugin\<b>plugin</b></pre>
-    <p>Именно <code>plugin</code>, а не корневую папку дистрибутива.</p>
-  </li>
-  <li>
-    <h3>Обновите страницу</h3>
-    <p><span class="kbd">Ctrl</span> + <span class="kbd">R</span>. В строке инструментов поля ввода,
-    слева от кнопки отправки, появится микрофон.</p>
-  </li>
-  <li>
-    <h3>Проверьте</h3>
-    <p>Нажмите микрофон, скажите фразу, нажмите ещё раз — текст появится в поле.
-    Первая диктовка ждёт ~2 секунды (загружается модель), дальше сразу.</p>
-    <div class="ok">Ручная проверка сервиса: <code>http://127.0.0.1:8770/health</code> → должен вернуться
-    JSON со <code>"status": "ok"</code>.</div>
-  </li>
-</ol>
+  <h2>5. Первая проверка</h2>
+  <ol>
+    <li>Нажмите <b>кассету</b> → вкладка «Расшифровка файла».</li>
+    <li>Выберите короткий файл (1–2 минуты), «Спикеров» — «Нет спикеров».</li>
+    <li>Нажмите «Пуск»: появится таймер и проценты, по завершении придёт сообщение в чат.</li>
+  </ol>
 
-<h2 id="use">4. Как пользоваться</h2>
-<table>
-  <tr><th>Действие</th><th>Результат</th></tr>
-  <tr><td>Клик по микрофону</td><td>начать диктовку (кнопка краснеет)</td></tr>
-  <tr><td>Повторный клик</td><td>остановить; текст остаётся в поле ввода</td></tr>
-  <tr><td>Правка и отправка</td><td>правите слова мышкой и жмёте «Отправить» как обычно</td></tr>
-  <tr><td>Правый клик по микрофону при выделенном слове</td><td>диалог «добавить в словарь»: видно, как поняла модель, и поле для правильного написания; правило дописывается сразу</td></tr>
-</table>
-<p>Горячей клавиши нет намеренно: одно действие — одна кнопка. Во время диктовки
-микрофон занят сервисом, другие программы его не получат.</p>
+  <h2>6. Пробный период</h2>
+  <ul>
+    <li>30 дней с первого запуска; остаток виден внизу панели расшифровки.</li>
+    <li>После истечения распознавание блокируется до продления.</li>
+  </ul>
 
-<h2 id="config">5. Настройки</h2>
-<p>Файл <code>plugin\cordis.patch.yml</code>, секция <code>config</code> у строки <code>talker-voice</code>:</p>
-<table>
-  <tr><th>Параметр</th><th>По умолчанию</th><th>Назначение</th></tr>
-  <tr><td><code>port</code></td><td>8770</td><td>порт локального сервиса</td></tr>
-  <tr><td><code>threads</code></td><td>4</td><td>потоки onnxruntime</td></tr>
-  <tr><td><code>contextMs</code></td><td>320</td><td>контекст модели: 160 / 320 / 640 мс</td></tr>
-  <tr><td><code>mic</code></td><td>системный</td><td>индекс или имя микрофона</td></tr>
-  <tr><td><code>pythonPath</code></td><td><code>plugin\venv\Scripts\python.exe</code></td><td>интерпретатор сервиса</td></tr>
-  <tr><td><code>modelDir</code></td><td><code>plugin\models\GigaAM-v4-onnx</code></td><td>папка модели</td></tr>
-</table>
-<p>После изменения настроек перезапустите DSH.</p>
-<h3>Словарь замен</h3>
-<p>Слова исправляются после распознавания по файлу <code>plugin\vocabularies\Словарь.txt</code>:</p>
-<pre># Формат: Правильное слово - неправильный1, неправильный2
-Harness - Harvest
-GigaAM - Gigaem
-JSON - джисон
-<p>Замены идут по целым словам без учёта регистра, файл перечитывается при изменении —
-сохранили и диктуете дальше, перезапуск не нужен. По умолчанию в словаре только реальные ошибки:
-Harness, GigaAM, JSON.</p>
+  <h2>7. Если что-то не работает</h2>
+  <table>
+    <tr><th>Симптом</th><th>Что сделать</th></tr>
+    <tr><td>Нет значков микрофона и кассеты</td><td>Перезапустите Harness; убедитесь, что установка дошла до «Готово»</td></tr>
+    <tr><td>«Не найден Python»</td><td>Установите Python 3.11+ с python.org, отметьте «Add python.exe to PATH», повторите</td></tr>
+    <tr><td>«Порт 8770 занят»</td><td>Закройте другие копии Harness и перезапустите</td></tr>
+    <tr><td>Задача висит на загрузке</td><td>Вечером YouTube медленный: уменьшите фрагмент или подождите — через 15 минут будет понятная ошибка</td></tr>
+    <tr><td>«Пуск» не реагирует</td><td>Перезапустите Harness; если повторяется — пришлите ошибку из Ctrl+Shift+I → Console</td></tr>
+  </table>
 
-<h2 id="memory">6. Память и поведение в фоне</h2>
-<ul>
-  <li>в простое сервис держит ~80 МБ;</li>
-  <li>во время диктовки модель в памяти: ~370 МБ;</li>
-  <li>через 10 минут без диктовки модель сама выгружается;</li>
-  <li>сервис поднимается вместе с DSH и гасится при выгрузке плагина.</li>
-</ul>
+  <h2>8. Удаление</h2>
+  <ol>
+    <li>Закройте Harness.</li>
+    <li>Удалите папку <code>%LOCALAPPDATA%\TalkerVoice\plugin</code>.</li>
+    <li>Запустите Harness — плагин отключится.</li>
+  </ol>
 
-<h2 id="remove">7. Удаление</h2>
-<ol>
-  <li>В DSH: <b>Plugins</b> → у строки <b>Talker Voice</b> выключить или удалить.</li>
-  <li>Удалить папку плагина с диска (по желанию).</li>
-</ol>
-
-<h2 id="trouble">8. Если не работает</h2>
-<table>
-  <tr><th>Симптом</th><th>Что делать</th></tr>
-  <tr><td>«Python не найден»</td><td>Поставить Python 3.13 x64, при установке включить «Add python.exe to PATH»</td></tr>
-  <tr><td>Пакеты не ставятся</td><td>Проверить интернет; антивирус может блокировать <code>pip</code> — добавить папку в исключения</td></tr>
-  <tr><td>Кнопки нет</td><td><span class="kbd">Ctrl</span>+<span class="kbd">R</span>; проверить, что добавлена папка <code>plugin</code>; строка Talker Voice в Plugins включена</td></tr>
-  <tr><td>Кнопка есть, текста нет</td><td>Проверить микрофон в «Параметрах Windows» и параметр <code>mic</code>; говорить ближе к микрофону</td></tr>
-  <tr><td>«Сервис не отвечает»</td><td>Плагин включён? Проверить <code>http://127.0.0.1:8770/health</code>; перезапустить DSH</td></tr>
-  <tr><td>Порт 8770 занят</td><td>Поменять <code>port</code> в <code>cordis.patch.yml</code> и константу <code>PORT</code> в <code>client.js</code></td></tr>
-</table>
-
-<h2 id="license">9. Лицензии</h2>
-<ul>
-  <li>Модель <b>GigaAM-v4</b> — © SberDevices / ai-sage, лицензия <b>MIT</b>;
-  текст: <code>plugin\models\GigaAM-v4-onnx\LICENSE-GigaAM-v4.txt</code>.</li>
-  <li>ONNX-экспорт, int8-квантование, движок потокового распознавания, сервис и плагин —
-  оригинальная работа для Talker Voice.</li>
-  <li>Условия распространения плагина определяет владелец продукта.</li>
-</ul>
-
-<footer>
-  Talker Voice · плагин для DeepSeek Harness · модель GigaAM-v4 (MIT) · распознавание только локально
-</footer>
-
+  <h2>Ссылки</h2>
+  <p class="small">
+    Скачать: <a href="https://github.com/mihalanius/TalkerBox-STT/releases/latest">github.com/mihalanius/TalkerBox-STT/releases</a><br>
+    Подробная инструкция в тексте: <a href="https://github.com/mihalanius/TalkerBox-STT/blob/main/INSTALL.md">INSTALL.md</a><br>
+    Исходный код: <a href="https://github.com/mihalanius/TalkerBox-STT">github.com/mihalanius/TalkerBox-STT</a><br>
+    Модель отпечатков голоса: <a href="https://github.com/GFLab/voiceprint-ru">github.com/GFLab/voiceprint-ru</a>
+  </p>
 </div>
 </body>
 </html>
