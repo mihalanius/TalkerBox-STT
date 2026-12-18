@@ -142,6 +142,29 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function WindowsSoundIcon(props) {
+      const size = props && props.size ? props.size : 16
+      return h(
+        'svg',
+        {
+          viewBox: '0 0 24 24',
+          width: size,
+          height: size,
+          'aria-hidden': true,
+          style: { display: 'block', flex: '0 0 auto', pointerEvents: 'none' },
+        },
+        h('path', { d: 'M3 9.2h4.2L13 5.2v13.6l-5.8-4H3z', fill: '#000000' }),
+        h('path', {
+          d: 'M16.1 8.7c1.1 1 1.7 2.1 1.7 3.3s-.6 2.3-1.7 3.3',
+          fill: 'none', stroke: '#8f8f8f', strokeWidth: 1.6, strokeLinecap: 'round',
+        }),
+        h('path', {
+          d: 'M18.6 6.3c1.8 1.7 2.8 3.6 2.8 5.7s-1 4-2.8 5.7',
+          fill: 'none', stroke: '#b0b0b0', strokeWidth: 1.4, strokeLinecap: 'round',
+        })
+      )
+    }
+
     function MicButton(props) {
       const actions = props.inputActions
       const draft = typeof props.useInput === 'function'
@@ -166,6 +189,8 @@ window.__ModuleLoader__.load({
       const closingRef = React.useRef(false)
       const startedAtRef = React.useRef(0)
       const boxRef = React.useRef(null)
+      const micButtonRef = React.useRef(null)
+      const micMenuRef = React.useRef(null)
       const lastSelectionRef = React.useRef({ text: '', at: 0 })
       const lastOpenAtRef = React.useRef(0)
       const openRef = React.useRef(null)
@@ -214,6 +239,8 @@ window.__ModuleLoader__.load({
       const [mics, setMics] = React.useState([])
       const [micId, setMicId] = React.useState(null)
       const [micInfo, setMicInfo] = React.useState({ currentName: '', storedName: '' })
+      const [micOpen, setMicOpen] = React.useState(false)
+      const [micMenuPos, setMicMenuPos] = React.useState({ left: 0, top: 0, width: 0 })
 
       React.useEffect(() => () => {
         closingRef.current = true
@@ -223,6 +250,30 @@ window.__ModuleLoader__.load({
           // соединение уже закрыто
         }
       }, [])
+
+      React.useEffect(() => {
+        if (!micOpen) return undefined
+        const onDown = event => {
+          const button = micButtonRef.current
+          const menu = micMenuRef.current
+          if (button && button.contains(event.target)) return
+          if (menu && menu.contains(event.target)) return
+          setMicOpen(false)
+        }
+        const onKey = event => {
+          if (event.key === 'Escape') setMicOpen(false)
+        }
+        document.addEventListener('mousedown', onDown)
+        document.addEventListener('keydown', onKey)
+        return () => {
+          document.removeEventListener('mousedown', onDown)
+          document.removeEventListener('keydown', onKey)
+        }
+      }, [micOpen])
+
+      React.useEffect(() => {
+        if (recording) setMicOpen(false)
+      }, [recording])
 
       // секундомер диктовки
       React.useEffect(() => {
@@ -297,15 +348,17 @@ window.__ModuleLoader__.load({
       }
 
       const chooseMic = value => {
-        const id = Number(value)
+        setMicOpen(false)
         const item = mics.find(entry => String(entry.index) === String(value))
+        const id = item ? item.index : value
+        const source = (item && item.source) || 'mic'
         const name = item ? item.name : ''
         setMicId(id)
         setMicInfo(prev => ({ ...prev, storedName: name, currentName: name }))
         fetch('http://127.0.0.1:' + PORT + '/mic', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ device: id, name }),
+          body: JSON.stringify({ device: id, name, source }),
         }).catch(() => {})
       }
 
@@ -313,6 +366,8 @@ window.__ModuleLoader__.load({
       // Цвет и метка устройства: фон в списке браузер перекрывает подсветкой,
       // поэтому цвет дублируется кружочком в тексте — его видно всегда.
       const MIC_KNOWN = [
+        { test: t => t.includes('системный звук'),
+          bg: '#ffeb3b', fg: '#000000', border: '#d4b106', mark: '🔊\uFE0E' },      // системный вывод
         { test: t => t.includes('realtek'),
           bg: '#b9d4ff', fg: '#0b2f5c', border: '#5b8fd6', mark: '🔵' },      // голубой
         { test: t => ['цифров', 'digital', 'spdif', 'cx31993', 'hifi', 'dac']
@@ -334,6 +389,9 @@ window.__ModuleLoader__.load({
       /** Подпись устройства без слова «Микрофон» и лишних скобок: «Микрофон (USB Audio Device)» → «USB Audio Device». */
       const micLabel = name => {
         let text = String(name || '').trim()
+        if (/^системный звук:/i.test(text)) {
+          return 'Система: ' + text.replace(/^системный звук:\s*/i, '').trim()
+        }
         const inside = text.match(/^[^(]*\((.+)\)\s*$/)
         if (inside) text = inside[1]
         text = text.replace(/^(микрофон|microphone|mic)\s+/i, '').trim()
@@ -610,6 +668,8 @@ window.__ModuleLoader__.load({
           if (event.key !== 'Escape') return
           if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
           if (dictOpenRef.current) return          // открыт диалог словаря — он закроется сам
+          const tgt = event.target
+          if (tgt && tgt.closest && tgt.closest('[data-tv-translator]')) return  // окно переводчика
           const currentDraft = String(draftRef.current || '')
           if (recordingRef.current) {
             // На ходу: чистим поле и просим сервис начать распознавание с нуля.
@@ -630,7 +690,7 @@ window.__ModuleLoader__.load({
             notify(actions, 'info', 'поле очищено — диктуйте заново')
             return
           }
-          if (!dictationRef.current) return
+          // чистим любой текст в поле ввода, не только надиктованный
           if (!currentDraft.trim()) {
             dictationRef.current = false
             return
@@ -834,16 +894,20 @@ window.__ModuleLoader__.load({
 
       const colorMap = micColors(mics)
       const selectedMic = mics.find(item => String(item.index) === String(micId))
+      const selectedIsSystem = Boolean(selectedMic && selectedMic.source === 'system')
       const selectedColor = colorMap.get(String(micId)) || MIC_NEUTRAL
-      const windowsDefault = mics.find(item => item.default)
+      const windowsDefault = mics.find(item => item.default && item.source !== 'system')
       const norm = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')
       // Windows назначила другой микрофон, чем выбран у нас — это надо видеть сразу
-      const switched = Boolean(windowsDefault && String(windowsDefault.index) !== String(micId))
+      const switched = Boolean(!selectedIsSystem && windowsDefault && String(windowsDefault.index) !== String(micId))
       // Сохранённый микрофон недоступен, работает запасной — тоже предупреждаем
       const fallback = Boolean(micInfo.storedName && micInfo.currentName &&
         norm(micInfo.storedName) !== norm(micInfo.currentName))
       const warn = switched || fallback
-      const selectTitle = fallback
+      const selectTitle = selectedIsSystem
+        ? 'Системный звук Windows (WASAPI loopback): ' + selectedMic.name +
+          '. Захватывается вывод, микрофон не используется.'
+        : fallback
         ? 'Сохранённый микрофон «' + micInfo.storedName + '» сейчас недоступен, используется «' +
           micInfo.currentName + '». Выберите нужный в списке.'
         : switched
@@ -855,42 +919,99 @@ window.__ModuleLoader__.load({
         Math.max(longest, micLabel(item.name).length), 0)
       // метка-эмодзи + левый отступ + место под свою стрелку
       const selectWidth = Math.min(280, Math.max(84, Math.round(widestLabel * 6.1) + 40))
+      const selectedLabel = selectedMic ? micLabel(selectedMic.name) : 'Источник не выбран'
+      const toggleMicMenu = () => {
+        if (recording) return
+        if (micOpen) {
+          setMicOpen(false)
+          return
+        }
+        const rect = micButtonRef.current ? micButtonRef.current.getBoundingClientRect() : null
+        const menuHeight = Math.min(320, Math.max(1, mics.length) * 32 + 10)
+        const openAbove = Boolean(rect && window.innerHeight - rect.bottom - 2 < menuHeight)
+        const menuWidth = Math.max(rect ? rect.width : selectWidth, 180)
+        setMicMenuPos({
+          left: rect
+            ? Math.min(Math.max(4, rect.left), Math.max(4, window.innerWidth - menuWidth - 4))
+            : 0,
+          top: rect
+            ? (openAbove ? Math.max(4, rect.top - menuHeight - 2) : rect.bottom + 2)
+            : 0,
+          width: rect ? rect.width : selectWidth,
+        })
+        setMicOpen(true)
+        refreshMics()
+      }
+
+      const micMenu = micOpen
+        ? h('div', {
+            ref: micMenuRef,
+            style: {
+              position: createPortal ? 'fixed' : 'absolute',
+              left: createPortal ? micMenuPos.left : 0,
+              top: createPortal ? micMenuPos.top : '100%',
+              minWidth: Math.max(micMenuPos.width || 0, selectWidth, 180),
+              maxWidth: 340, padding: 4, borderRadius: 8,
+              border: '1px solid #cfd7e3', background: '#ffffff',
+              boxShadow: '0 8px 24px rgba(0,0,0,.18)', zIndex: 100000,
+              maxHeight: 'min(320px, 70vh)', overflowY: 'auto',
+            },
+          }, mics.map(item => {
+            const color = colorMap.get(String(item.index)) || MIC_NEUTRAL
+            return h('button', {
+              key: item.index,
+              type: 'button',
+              onClick: () => chooseMic(String(item.index)),
+              style: {
+                display: 'flex', alignItems: 'center', gap: 6, width: '100%',
+                padding: '6px 8px', border: 'none', borderRadius: 6,
+                background: color.bg, color: color.fg,
+                font: '600 11px "Segoe UI", system-ui, sans-serif',
+                cursor: 'pointer', textAlign: 'left',
+                boxShadow: String(item.index) === String(micId)
+                  ? 'inset 0 0 0 1px ' + color.border : 'none',
+              },
+            },
+              item.source === 'system'
+                ? h(WindowsSoundIcon, { size: 15 })
+                : h('span', { style: { fontSize: 12, lineHeight: 1 } }, color.mark),
+              h('span', { style: { whiteSpace: 'nowrap' } }, micLabel(item.name)))
+          }))
+        : null
+      const micMenuNode = micMenu
+        ? (createPortal ? createPortal(micMenu, document.body) : micMenu)
+        : null
       const micSelect = mics.length > 1
         ? h('span', {
             style: { position: 'relative', display: 'inline-flex', alignItems: 'center' },
           },
-          h('select', {
+          h('button', {
+            ref: micButtonRef,
+            type: 'button',
             title: selectTitle,
-            value: micId != null ? String(micId) : '',
-            onChange: event => chooseMic(event.target.value),
-            onFocus: refreshMics,
+            onClick: toggleMicMenu,
             disabled: recording,
             style: {
-              height: 24, width: selectWidth, fontSize: 11, borderRadius: 6,
-              appearance: 'none', WebkitAppearance: 'none', MozAppearance: 'none',
-              padding: '0 14px 0 5px',
-              border: warn ? '2px solid #e0a100' : '1px solid ' + selectedColor.border,
-              background: selectedColor.bg,
-              color: selectedColor.fg,
-              fontWeight: 600,
-              cursor: 'pointer',
+              height: 24, width: selectWidth, display: 'flex', alignItems: 'center', gap: 4,
+              padding: '0 8px 0 5px', border: warn ? '2px solid #e0a100' : '1px solid ' + selectedColor.border,
+              borderRadius: 6, background: selectedColor.bg, color: selectedColor.fg,
+              fontSize: 11, fontWeight: 600, fontFamily: 'inherit',
+              cursor: recording ? 'default' : 'pointer', boxSizing: 'border-box', textAlign: 'left',
             },
-          }, mics.map(item => {
-            const color = colorMap.get(String(item.index)) || MIC_NEUTRAL
-            return h('option', {
-              key: item.index,
-              value: String(item.index),
-              style: { background: color.bg, color: color.fg },
-            }, color.mark + ' ' + micLabel(item.name))
-          })),
-          h('span', {
-            'aria-hidden': true,
-            style: {
-              position: 'absolute', right: 3, top: 0, bottom: 0, width: 10,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              pointerEvents: 'none', color: selectedColor.fg, fontSize: 8, opacity: 0.7,
-            },
-          }, '▼'))
+          },
+            selectedIsSystem
+              ? h(WindowsSoundIcon, { size: 16 })
+              : h('span', { style: { fontSize: 12, lineHeight: 1 } }, selectedColor.mark),
+            h('span', {
+              style: {
+                flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              },
+            }, selectedLabel),
+            h('span', {
+              'aria-hidden': true,
+              style: { width: 8, flex: '0 0 auto', textAlign: 'center', fontSize: 8, opacity: 0.7 },
+            }, '▾')))
         : null
 
       const pulseStyle = h('style', { key: 'tv-pulse' },
@@ -900,9 +1021,9 @@ window.__ModuleLoader__.load({
       return h('span', {
         ref: boxRef,
         style: { display: 'inline-flex', alignItems: 'center', gap: 4,
-                 marginLeft: -1, marginRight: -1 },
+                 marginLeft: -1, marginRight: -1, position: 'relative' },
         onPointerEnter: refreshMics,
-      }, pulseStyle, micSelect, timer, button, dialog)
+      }, pulseStyle, micSelect, micMenuNode, timer, button, dialog)
     }
 
 
@@ -1792,6 +1913,217 @@ window.__ModuleLoader__.load({
                                   marginLeft: -1, marginRight: -1 } }, button, panelNode)
     }
 
+    /** Переводчик RU→EN: окно с русским текстом и готовым английским переводом. */
+    function TranslatorButton(props) {
+      const draft = typeof props.useInput === 'function'
+        ? props.useInput(state => state.draft)
+        : ''
+      const [open, setOpen] = React.useState(false)
+      const [ru, setRu] = React.useState('')
+      const [en, setEn] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [note, setNote] = React.useState('')
+      const [pos, setPos] = React.useState({ left: 40, bottom: 90 })
+      const boxRef = React.useRef(null)
+      const btnRef = React.useRef(null)
+
+      // окно ставим над композером: по горизонтали — у кнопки, по вертикали — от поля ввода
+      const placePanel = () => {
+        try {
+          const rect = btnRef.current && btnRef.current.getBoundingClientRect
+            ? btnRef.current.getBoundingClientRect()
+            : null
+          const width = 460
+          const gap = 8
+          let left = rect ? rect.left - 40 : 40
+          left = Math.max(12, Math.min(left, (window.innerWidth || 1200) - width - 12))
+          // низ окна ставим над ВЕРХОМ текстового поля композера, чтобы не закрывать текст
+          let editorTop = 0
+          try {
+            let best = null
+            document.querySelectorAll('[contenteditable="true"], textarea').forEach(el => {
+              if (!el || el.offsetParent === null) return
+              if (el.closest && el.closest('[data-tv-translator]')) return
+              const r = el.getBoundingClientRect()
+              if (!r || r.height < 20) return
+              if (!best || r.top > best) best = r.top
+            })
+            if (best) editorTop = best
+          } catch {}
+          const anchorTop = editorTop || (rect ? rect.top : 0)
+          const bottom = anchorTop > 40 ? (window.innerHeight - anchorTop + gap) : (rect ? window.innerHeight - rect.top + 10 : 90)
+          setPos({ left, bottom })
+        } catch {
+          setPos({ left: 40, bottom: 90 })
+        }
+      }
+
+      // текст из поля ввода: сначала состояние черновика, потом сам редактор
+      const readComposer = () => {
+        try {
+          let best = ''
+          document.querySelectorAll('[contenteditable="true"], textarea').forEach(el => {
+            if (!el || el.offsetParent === null) return
+            const value = String(el.innerText != null ? el.innerText : (el.value || '')).trim()
+            if (value.length > best.length) best = value
+          })
+          return best
+        } catch {
+          return ''
+        }
+      }
+
+      const composerText = () => {
+        const fromDraft = (draft || '').trim()
+        return fromDraft || readComposer()
+      }
+
+      const openPanel = () => {
+        placePanel()
+        const text = composerText()
+        setRu(text)
+        setEn('')
+        setNote('')
+        setOpen(true)
+        if (text) doTranslate(text)
+      }
+
+      const clearBoth = () => {
+        setRu('')
+        setEn('')
+        setNote('Поля очищены')
+      }
+
+      const doTranslate = (incoming) => {
+        const text = String(incoming != null ? incoming : (ru || '')).trim()
+        if (!text) { setNote('Впиши или надиктуй русский текст'); return }
+        setBusy(true)
+        setNote('Перевожу…')
+        fetch('http://127.0.0.1:' + PORT + '/translate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        })
+          .then(r => r.json())
+          .then(data => {
+            if (data && data.ok) {
+              setEn(data.en || '')
+              setNote('Готово за ' + (data.seconds != null ? data.seconds : '?') + ' с')
+            } else {
+              setNote('Ошибка: ' + ((data && data.error) || 'неизвестно'))
+            }
+          })
+          .catch(e => setNote('Сервис не отвечает: ' + e.message))
+          .finally(() => setBusy(false))
+      }
+
+      const copyEn = () => {
+        if (!en) { setNote('Сначала переведи текст'); return }
+        try {
+          navigator.clipboard.writeText(en)
+          setNote('Перевод скопирован в буфер')
+        } catch {
+          setNote('Не удалось скопировать')
+        }
+      }
+
+      const btnStyle = {
+        height: 26, padding: '0 10px', borderRadius: 7, fontSize: 11.5,
+        border: '1px solid #dcdcd8', background: '#eef0ec', cursor: 'pointer',
+      }
+
+      const panel = open ? h('div', {
+        ref: boxRef,
+        'data-tv-translator': '1',
+        style: {
+          position: 'fixed', left: pos.left, bottom: pos.bottom,
+          width: 460, maxHeight: '60vh', overflow: 'auto', zIndex: 9999,
+          background: '#f6f7f4', border: '1px solid #c9cdc6', borderRadius: 12,
+          boxShadow: '0 12px 40px rgba(0,0,0,.25)', padding: 14,
+          fontFamily: 'Segoe UI, sans-serif',
+        },
+      },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 } },
+          h('span', { style: { fontWeight: 600, fontSize: 13 } }, 'Перевод RU → EN'),
+          h('span', { style: { flex: 1 } }),
+          h('button', {
+            style: { ...btnStyle, border: '1px solid #d0d0cc' },
+            onClick: () => setOpen(false),
+          }, '✕'),
+        ),
+        h('div', { style: { fontSize: 11, color: '#666', marginBottom: 4 } }, 'Русский текст'),
+        h('textarea', {
+          value: ru,
+          onChange: e => setRu(e.target.value),
+          placeholder: 'Впиши или надиктуй текст на русском',
+          style: {
+            width: '100%', height: 92, boxSizing: 'border-box', padding: 8,
+            fontSize: 12.5, fontFamily: 'inherit', border: '1px solid #c9cdc6',
+            borderRadius: 8, resize: 'vertical', background: '#fff', color: '#111',
+          },
+        }),
+        h('div', { style: { display: 'flex', gap: 8, margin: '8px 0' } },
+          h('button', { style: { ...btnStyle, background: '#2e8b75', color: '#fff', border: '1px solid #2e8b75', opacity: busy ? 0.6 : 1 }, onClick: () => doTranslate(), disabled: busy }, busy ? 'Перевожу…' : 'Перевести'),
+          h('button', { style: btnStyle, onClick: copyEn }, 'Копировать в буфер'),
+          h('button', { style: btnStyle, onClick: clearBoth }, 'Очистить оба поля'),
+          h('span', { style: { flex: 1 } }),
+          h('span', { style: { fontSize: 11, color: '#777', alignSelf: 'center' } }, note),
+        ),
+        h('div', { style: { fontSize: 11, color: '#666', marginBottom: 4 } }, 'English'),
+        h('textarea', {
+          value: en,
+          readOnly: true,
+          placeholder: 'Здесь появится перевод',
+          style: {
+            width: '100%', height: 92, boxSizing: 'border-box', padding: 8,
+            fontSize: 12.5, fontFamily: 'inherit', border: '1px solid #c9cdc6',
+            borderRadius: 8, resize: 'vertical', background: '#fff', color: '#111',
+          },
+        }),
+      ) : null
+
+      const icon = h('svg', {
+        width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none',
+      },
+        // белая сетка обрезается по кругу
+        h('defs', null,
+          h('clipPath', { id: 'tv-globe-clip' },
+            h('circle', { cx: 12, cy: 12, r: 8 }),
+          ),
+        ),
+        // тёмный шар (чуть меньше диаметром)
+        h('circle', { cx: 12, cy: 12, r: 8, fill: 'currentColor' }),
+        // сетка: параллели и меридианы белым
+        h('g', { clipPath: 'url(#tv-globe-clip)', stroke: '#fff', strokeWidth: 1.1,
+                 transform: 'translate(12 12) scale(0.9) translate(-12 -12)' },
+          // две параллели (было три — убрали среднюю для читаемости)
+          h('line', { x1: 2, y1: 9.2, x2: 22, y2: 9.2 }),
+          h('line', { x1: 2, y1: 14.8, x2: 22, y2: 14.8 }),
+          // меридианы
+          h('line', { x1: 12, y1: 2, x2: 12, y2: 22 }),
+          h('ellipse', { cx: 12, cy: 12, rx: 4.6, ry: 9.4 }),
+          h('ellipse', { cx: 12, cy: 12, rx: 8.2, ry: 9.4 }),
+        ),
+      )
+
+      const button = h('button', {
+        type: 'button',
+        ref: btnRef,
+        title: 'Перевод текущего текста на английский язык',
+        onClick: () => (open ? setOpen(false) : openPanel()),
+        style: {
+          height: 28, width: 30, padding: 0, borderRadius: 8,
+          border: '1px solid ' + (open ? '#2e8b75' : 'transparent'),
+          background: open ? '#dff3ec' : 'transparent',
+          color: open ? '#2e8b75' : '#5b6470', cursor: 'pointer',
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        },
+      }, icon)
+
+      const panelNode = createPortal ? createPortal(panel, document.body) : panel
+      return h('span', { style: { display: 'inline-flex', alignItems: 'center',
+                                  marginLeft: -1, marginRight: -1 } }, button, panelNode)
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -1802,6 +2134,10 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('conversation.input.right', () => ctx.slots.register(
           { name: 'conversation.input.right', id: 'talker-voice-transcribe', order: 4.5 },
           TranscribeButton,
+        ))
+        ctx.slots.inject('conversation.input.right', () => ctx.slots.register(
+          { name: 'conversation.input.right', id: 'talker-voice-translator', order: 5.5 },
+          TranslatorButton,
         ))
       },
     }
